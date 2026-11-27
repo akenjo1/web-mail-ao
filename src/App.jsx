@@ -1,5 +1,5 @@
 ```react
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Mail,
   Copy,
@@ -13,38 +13,34 @@ import {
   Search,
   ShieldCheck,
   Sparkles,
-  ExternalLink,
-  Clock,
-  Tag,
-  ChevronRight,
   ChevronDown,
-  RotateCcw,
   Send,
-  Globe,
   Layers,
   AlertCircle,
   CheckCircle2,
-  Eye,
   Archive,
-  SlidersHorizontal,
   X,
-  ArrowUpRight,
   Lock,
-  Terminal,
-  FolderClock,
+  Clock,
   Moon,
-  Sun
+  Sun,
+  Wifi,
+  WifiOff,
 } from 'lucide-react';
 
+// Kết nối trực tiếp tới Cloudflare Worker API thật của bạn
+const API_BASE = 'https://mailao-api.tuanpham10051978.workers.dev';
+
+// Danh sách Domain hệ thống đã tích hợp MX/Cloudflare Email Routing
 const DEFAULT_DOMAINS = [
-  { domain: 'vmail.id.vn', label: 'Mặc định • Tốc độ cao', badge: 'VIP' },
-  { domain: 'devbox.io.vn', label: 'Developer • Ít bị chặn', badge: 'DEV' },
-  { domain: 'cloudmail.pro', label: 'Quốc tế • Đa dịch vụ', badge: 'PRO' },
-  { domain: 'smail.tech', label: 'Công nghệ • Nhận OTP nhanh', badge: 'FAST' },
-  { domain: 'privvault.net', label: 'Bảo mật • Lưu trữ dài hạn', badge: 'SAFE' },
+  {
+    domain: 'gmailaotrail.ggff.net',
+    label: 'Domain chính • Đã kết nối MX nhận mail thật',
+    badge: 'LIVE',
+  },
 ];
 
-// Cơ sở dữ liệu nhận diện thương hiệu (Web/App) có icon SVG riêng
+// Cơ sở dữ liệu nhận diện thương hiệu (Web/App) có Icon SVG riêng
 const KNOWN_APPS_DB = {
   facebook: {
     id: 'facebook',
@@ -117,7 +113,7 @@ const KNOWN_APPS_DB = {
     name: 'Shopee',
     domain: 'shopee.vn',
     color: '#EE4D2D',
-    bgLight: '#FZR0ED',
+    bgLight: '#FEECE8',
     bgDark: 'rgba(238, 77, 45, 0.18)',
     renderIcon: (size = 16) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
@@ -195,9 +191,9 @@ const KNOWN_APPS_DB = {
   },
 };
 
-// Hàm nhận diện Web/App từ tên hoặc tên miền người gửi
+// Hàm nhận diện Web/App: có icon thì hiện icon, chưa có icon thì hiện chữ
 function resolveServiceApp(rawNameOrDomain = '') {
-  const cleaned = rawNameOrDomain.trim();
+  const cleaned = String(rawNameOrDomain || '').trim();
   const lower = cleaned.toLowerCase();
 
   for (const key of Object.keys(KNOWN_APPS_DB)) {
@@ -216,21 +212,21 @@ function resolveServiceApp(rawNameOrDomain = '') {
     }
   }
 
-  // Nếu không nằm trong danh sách có icon sẵn -> hiển thị chữ của Web/App đó
   const formattedName =
     cleaned.length > 0
       ? cleaned.charAt(0).toUpperCase() + cleaned.slice(1)
       : 'Web/App Khác';
 
+  const slug = lower.replace(/[^a-z0-9]/g, '-') || 'other';
   return {
-    id: `custom-${lower.replace(/[^a-z0-9]/g, '-')}`,
+    id: 'custom-' + slug,
     name: formattedName,
     hasIcon: false,
     knownKey: null,
   };
 }
 
-// Tạo mã Token khôi phục riêng biệt cho từng mail
+// Tạo mã Token khôi phục cục bộ dự phòng khi offline
 function generateRecoveryToken(emailAddress) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let hash = 0;
@@ -238,161 +234,137 @@ function generateRecoveryToken(emailAddress) {
     hash = (hash << 5) - hash + emailAddress.charCodeAt(i);
     hash |= 0;
   }
-  const absHash = Math.abs(hash).toString(36).toUpperCase().padStart(4, 'X').slice(0, 4);
+  const absHash = Math.abs(hash)
+    .toString(36)
+    .toUpperCase()
+    .padStart(4, 'X')
+    .slice(0, 4);
   let randPart1 = '';
   let randPart2 = '';
   for (let i = 0; i < 4; i++) {
     randPart1 += chars.charAt(Math.floor(Math.random() * chars.length));
     randPart2 += chars.charAt(Math.floor(Math.random() * chars.length));
   }
-  return `VM-${absHash}-${randPart1}-${randPart2}`;
+  return 'VM-' + absHash + '-' + randPart1 + '-' + randPart2;
 }
 
-// Tạo link khôi phục từ email + mã token
+// Tạo link khôi phục thực tế theo tên miền đang mở web
 function buildRecoveryLink(email, token) {
-  return `https://vmail.id.vn/recover?email=${encodeURIComponent(email)}&token=${encodeURIComponent(token)}`;
+  const origin =
+    typeof window !== 'undefined' && window.location && window.location.origin
+      ? window.location.origin
+      : 'https://gmailaotrail.ggff.net';
+  return (
+    origin +
+    '/?email=' +
+    encodeURIComponent(email) +
+    '&token=' +
+    encodeURIComponent(token)
+  );
 }
 
-// Các từ gốc giúp tạo tên mail tự nhiên, dễ nhớ và không trùng lặp
+// Chuẩn hóa bản ghi mailbox trả về từ Cloudflare D1
+function normalizeMailbox(row, existingMessages = []) {
+  let rawServices = [];
+  if (Array.isArray(row.services)) {
+    rawServices = row.services;
+  } else if (typeof row.services === 'string') {
+    try {
+      const parsed = JSON.parse(row.services);
+      if (Array.isArray(parsed)) rawServices = parsed;
+    } catch (e) {
+      rawServices = [];
+    }
+  }
+
+  const normalizedServices = rawServices
+    .map((item) => {
+      if (typeof item === 'string') return resolveServiceApp(item);
+      if (item && item.name) return resolveServiceApp(item.name);
+      return null;
+    })
+    .filter(Boolean);
+
+  const uniqueServices = [];
+  const seen = new Set();
+  for (const srv of normalizedServices) {
+    const key = srv.name.toLowerCase();
+    if (!seen.has(key)) {
+      seen.add(key);
+      uniqueServices.push(srv);
+    }
+  }
+
+  const address = (row.address || '').toLowerCase();
+  const [fallbackLocal, fallbackDomain] = address.split('@');
+
+  return {
+    id: row.id || 'acc-' + address,
+    address,
+    localPart: row.local_part || row.localPart || fallbackLocal || '',
+    domain: row.domain || fallbackDomain || DEFAULT_DOMAINS[0].domain,
+    token: row.token || generateRecoveryToken(address),
+    createdAt: formatTimeLabel(row.created_at || row.createdAt),
+    isArchived: Boolean(row.is_archived || row.isArchived),
+    services: uniqueServices,
+    messages: existingMessages,
+  };
+}
+
+// Chuẩn hóa bản ghi thư đến trả về từ Cloudflare D1
+function normalizeMessage(row) {
+  return {
+    id: row.id || 'msg-' + Date.now() + '-' + Math.random(),
+    senderName: row.sender_name || row.senderName || 'Người gửi',
+    senderEmail: row.sender_email || row.senderEmail || 'unknown@sender.com',
+    serviceName: row.service_name || row.serviceName || row.sender_name || 'Web/App',
+    subject: row.subject || '(Không có tiêu đề)',
+    otp: row.otp || '',
+    timestamp: formatTimeLabel(row.created_at || row.timestamp),
+    isRead: Boolean(row.is_read || row.isRead),
+    body: row.body || '(Email không có nội dung văn bản)',
+  };
+}
+
+function formatTimeLabel(rawDate) {
+  if (!rawDate) return 'Vừa xong';
+  if (typeof rawDate === 'string' && (rawDate.includes('trước') || rawDate.includes('Hôm') || rawDate.includes('Vừa'))) {
+    return rawDate;
+  }
+  try {
+    const iso = typeof rawDate === 'string' && !rawDate.includes('T')
+      ? rawDate.replace(' ', 'T') + 'Z'
+      : rawDate;
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return String(rawDate);
+    return d.toLocaleString('vi-VN', {
+      hour: '2-digit',
+      minute: '2-digit',
+      day: '2-digit',
+      month: '2-digit',
+    });
+  } catch (e) {
+    return String(rawDate);
+  }
+}
+
 const WORD_PREFIXES = [
   'nova', 'lynx', 'kairo', 'zenith', 'astra', 'velo', 'orbit', 'pixel',
   'sonic', 'nexus', 'atlas', 'cipher', 'echo', 'prism', 'pulse', 'vertex',
-  'minh', 'khanh', 'nam', 'linh', 'anh', 'uy', 'quant', 'solar'
+  'minh', 'khanh', 'nam', 'linh', 'anh', 'uy', 'quant', 'solar',
 ];
 
-const INITIAL_MAIL_ACCOUNTS = [
-  {
-    id: 'acc-1',
-    address: 'nova.8421@vmail.id.vn',
-    localPart: 'nova.8421',
-    domain: 'vmail.id.vn',
-    token: 'VM-7K9P-4X2M-9Q8L',
-    createdAt: '21/10/2026 22:45',
-    note: 'Tài khoản chính test AI & MXH',
-    isArchived: false,
-    services: [
-      { id: 'openai', name: 'ChatGPT', hasIcon: true, knownKey: 'openai' },
-      { id: 'github', name: 'GitHub', hasIcon: true, knownKey: 'github' },
-      { id: 'custom-fpt-cloud', name: 'FPT Cloud Portal', hasIcon: false, knownKey: null },
-    ],
-    messages: [
-      {
-        id: 'msg-101',
-        senderName: 'OpenAI Security',
-        senderEmail: 'noreply@tm.openai.com',
-        serviceName: 'ChatGPT',
-        subject: 'Mã xác thực đăng nhập ChatGPT Workspace của bạn: 482910',
-        otp: '482910',
-        timestamp: '2 phút trước',
-        isRead: false,
-        body: `Xin chào nova.8421,\n\nChúng tôi nhận được yêu cầu đăng nhập vào tài khoản ChatGPT bằng địa chỉ email này.\n\nMã xác thực một lần (OTP) của bạn là: 482910\n\nMã này có hiệu lực trong vòng 10 phút. Nếu bạn không thực hiện yêu cầu này, vui lòng bỏ qua email này.`,
-      },
-      {
-        id: 'msg-102',
-        senderName: 'GitHub',
-        senderEmail: 'noreply@github.com',
-        serviceName: 'GitHub',
-        subject: '[GitHub] Xác nhận địa chỉ email cho tài khoản Developer',
-        otp: '910442',
-        timestamp: '18 phút trước',
-        isRead: true,
-        body: `Chào mừng bạn đến với GitHub!\n\nĐể hoàn tất thiết lập bảo mật 2 lớp và kích hoạt GitHub Actions cho tài khoản nova.8421@vmail.id.vn, vui lòng nhập mã xác minh: 910442.\n\nTrân trọng,\nĐội ngũ GitHub Security.`,
-      },
-      {
-        id: 'msg-103',
-        senderName: 'FPT Cloud Portal',
-        senderEmail: 'support@fptcloud.vn',
-        serviceName: 'FPT Cloud Portal',
-        subject: 'Kích hoạt thành công VPS Server tại cụm máy chủ Đà Nẵng',
-        otp: '773829',
-        timestamp: '1 giờ trước',
-        isRead: true,
-        body: `Xin chào khách hàng,\n\nTài khoản FPT Cloud Portal đăng ký bằng email nova.8421@vmail.id.vn đã được kích hoạt.\nMã PIN truy cập Console của bạn là: 773829.\n\nHệ thống đã ghi nhận dịch vụ FPT Cloud Portal trong danh sách ứng dụng của bạn.`,
-      },
-    ],
-  },
-  {
-    id: 'acc-2',
-    address: 'cipher.3095@devbox.io.vn',
-    localPart: 'cipher.3095',
-    domain: 'devbox.io.vn',
-    token: 'VM-3B6N-8W5T-2R9K',
-    createdAt: '21/10/2026 21:15',
-    note: 'Mua sắm & Giải trí',
-    isArchived: false,
-    services: [
-      { id: 'netflix', name: 'Netflix', hasIcon: true, knownKey: 'netflix' },
-      { id: 'shopee', name: 'Shopee', hasIcon: true, knownKey: 'shopee' },
-      { id: 'custom-vieon-vip', name: 'VieON VIP', hasIcon: false, knownKey: null },
-    ],
-    messages: [
-      {
-        id: 'msg-201',
-        senderName: 'Netflix Vietnam',
-        senderEmail: 'info@account.netflix.com',
-        serviceName: 'Netflix',
-        subject: 'Mã xác nhận thiết bị mới đăng nhập Netflix: 650128',
-        otp: '650128',
-        timestamp: '12 phút trước',
-        isRead: false,
-        body: `Xin chào,\n\nMột thiết bị Smart TV mới vừa yêu cầu đăng nhập vào tài khoản Netflix liên kết với cipher.3095@devbox.io.vn.\n\nMã đăng nhập tạm thời: 650128\n\nChúc bạn có những giây phút giải trí tuyệt vời!`,
-      },
-      {
-        id: 'msg-202',
-        senderName: 'VieON VIP',
-        senderEmail: 'no-reply@vieon.vn',
-        serviceName: 'VieON VIP',
-        subject: 'Xác thực tài khoản VieON VIP - Mã OTP: 339104',
-        otp: '339104',
-        timestamp: '45 phút trước',
-        isRead: true,
-        body: `Cảm ơn bạn đã đăng ký gói VieON VIP bằng địa chỉ cipher.3095@devbox.io.vn.\n\nNhập mã OTP 339104 để hoàn tất liên kết tài khoản trên ứng dụng.`,
-      },
-    ],
-  },
-  {
-    id: 'acc-3',
-    address: 'astra.5518@cloudmail.pro',
-    localPart: 'astra.5518',
-    domain: 'cloudmail.pro',
-    token: 'VM-9M4C-7L2P-6H3W',
-    createdAt: '20/10/2026 16:30',
-    note: 'Thiết kế & Cộng đồng',
-    isArchived: false,
-    services: [
-      { id: 'canva', name: 'Canva', hasIcon: true, knownKey: 'canva' },
-      { id: 'discord', name: 'Discord', hasIcon: true, knownKey: 'discord' },
-    ],
-    messages: [
-      {
-        id: 'msg-301',
-        senderName: 'Discord Security',
-        senderEmail: 'noreply@discord.com',
-        serviceName: 'Discord',
-        subject: 'Xác minh địa chỉ email đăng ký Discord từ vị trí mới',
-        otp: '827364',
-        timestamp: 'Hôm qua',
-        isRead: true,
-        body: `Chào astra.5518,\n\nBạn vừa đăng ký hoặc đăng nhập Discord từ địa chỉ IP mới. Mã xác nhận bảo mật của bạn là: 827364.`,
-      },
-    ],
-  },
-];
-
-// Danh sách dịch vụ mẫu để người dùng bấm "Giả lập nhận Mail" hoặc gắn thẻ nhanh
 const SIMULATION_PRESETS = [
   { name: 'Facebook', senderEmail: 'security@facebookmail.com', subjectPrefix: 'Mã xác nhận Facebook của bạn là' },
-  { name: 'Google', senderEmail: 'no-reply@accounts.google.com', subjectPrefix: 'Mã xác minh Google Workspace:' },
+  { name: 'Google', senderEmail: 'no-reply@accounts.google.com', subjectPrefix: 'Mã xác minh Google:' },
   { name: 'ChatGPT', senderEmail: 'noreply@tm.openai.com', subjectPrefix: 'Mã đăng nhập OpenAI / ChatGPT:' },
   { name: 'GitHub', senderEmail: 'noreply@github.com', subjectPrefix: '[GitHub] Mã xác thực thiết bị:' },
-  { name: 'Shopee', senderEmail: 'no-reply@shopee.vn', subjectPrefix: 'Mã OTP xác thực tài khoản Shopee:' },
-  { name: 'Netflix', senderEmail: 'info@account.netflix.com', subjectPrefix: 'Mã truy cập hộ gia đình Netflix:' },
+  { name: 'Shopee', senderEmail: 'no-reply@shopee.vn', subjectPrefix: 'Mã OTP xác thực Shopee:' },
+  { name: 'Netflix', senderEmail: 'info@account.netflix.com', subjectPrefix: 'Mã truy cập Netflix:' },
   { name: 'Discord', senderEmail: 'noreply@discord.com', subjectPrefix: 'Mã bảo mật đăng nhập Discord:' },
-  { name: 'Canva', senderEmail: 'no-reply@canva.com', subjectPrefix: 'Mã xác thực tài khoản Canva Pro:' },
+  { name: 'Canva', senderEmail: 'no-reply@canva.com', subjectPrefix: 'Mã xác thực Canva:' },
   { name: 'TikTok', senderEmail: 'register@tiktok.com', subjectPrefix: 'Mã xác minh đăng ký TikTok:' },
-  { name: 'Telegram', senderEmail: 'login@telegram.org', subjectPrefix: 'Mã kích hoạt Telegram Web:' },
-  { name: 'Zalo Cloud', senderEmail: 'noreply@zalo.me', subjectPrefix: 'Mã kích hoạt dịch vụ Zalo Cloud:' },
-  { name: 'Haravan Web', senderEmail: 'support@haravan.com', subjectPrefix: 'Xác thực cửa hàng Haravan:' },
+  { name: 'Telegram', senderEmail: 'login@telegram.org', subjectPrefix: 'Mã kích hoạt Telegram:' },
 ];
 
 function ServiceBadge({ service, darkMode, size = 'md', onRemove }) {
@@ -410,7 +382,7 @@ function ServiceBadge({ service, darkMode, size = 'md', onRemove }) {
           color: darkMode ? '#F8FAFC' : knownApp.color,
           border: `1px solid ${darkMode ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)'}`,
         }}
-        title={`Đã sử dụng trên ${knownApp.name} (Có Icon nhận diện)`}
+        title={'Đã sử dụng trên ' + knownApp.name}
       >
         <span style={{ color: knownApp.color }} className="flex items-center shrink-0">
           {knownApp.renderIcon(isSmall ? 12 : 14)}
@@ -433,7 +405,7 @@ function ServiceBadge({ service, darkMode, size = 'md', onRemove }) {
     );
   }
 
-  // Trường hợp Web hoặc App chưa có icon trong thư viện -> Hiển thị chữ tên Web/App rõ ràng kèm chữ cái đầu
+  // Trường hợp Web/App không có Icon riêng -> hiển thị chữ rõ ràng
   return (
     <span
       className={`inline-flex items-center gap-1.5 rounded-full font-medium transition-all select-none ${
@@ -443,7 +415,7 @@ function ServiceBadge({ service, darkMode, size = 'md', onRemove }) {
           ? 'bg-slate-800 text-amber-300 border border-amber-500/30'
           : 'bg-amber-50 text-amber-900 border border-amber-300/80'
       }`}
-      title={`Web/App chưa có icon riêng — Hiển thị tên chữ: ${service.name}`}
+      title={'Web/App chưa có icon riêng — Hiển thị chữ: ' + service.name}
     >
       <span
         className={`inline-flex items-center justify-center rounded-full font-bold uppercase shrink-0 ${
@@ -472,68 +444,76 @@ function ServiceBadge({ service, darkMode, size = 'md', onRemove }) {
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(false);
-  const [accounts, setAccounts] = useState(INITIAL_MAIL_ACCOUNTS);
-  const [activeAccountId, setActiveAccountId] = useState(INITIAL_MAIL_ACCOUNTS[0].id);
+  const [accounts, setAccounts] = useState([]);
+  const [activeAccountId, setActiveAccountId] = useState(null);
 
-  // Trạng thái bộ tạo mail mới (Chỉ sử dụng các domain sẵn có đã tích hợp MX/DNS của hệ thống)
+  // Trạng thái kết nối API thật
+  const [apiConnected, setApiConnected] = useState(true);
+  const [isLoadingList, setIsLoadingList] = useState(true);
+  const [isCreating, setIsCreating] = useState(false);
+  const [isRefreshingInbox, setIsRefreshingInbox] = useState(false);
+
+  // Bộ tạo mail mới
   const [selectedDomain, setSelectedDomain] = useState(DEFAULT_DOMAINS[0].domain);
   const [customPrefix, setCustomPrefix] = useState('');
   const [initialServiceInput, setInitialServiceInput] = useState('');
   const [generatorError, setGeneratorError] = useState('');
   const [duplicateAccountMatch, setDuplicateAccountMatch] = useState(null);
 
-  // Trạng thái đọc mail
-  const [selectedMessageId, setSelectedMessageId] = useState(
-    INITIAL_MAIL_ACCOUNTS[0].messages[0]?.id || null
-  );
+  // Trạng thái đọc thư
+  const [selectedMessageId, setSelectedMessageId] = useState(null);
   const [inboxSearch, setInboxSearch] = useState('');
 
-  // Trạng thái lọc danh sách mail đã tạo (Vault)
+  // Trạng thái Danh sách Mail đã tạo (Thu gọn mặc định)
   const [vaultSearch, setVaultSearch] = useState('');
   const [vaultFilterService, setVaultFilterService] = useState('ALL');
   const [isVaultOpen, setIsVaultOpen] = useState(false);
 
-  // Trạng thái Khôi phục mail bằng Link hoặc Mã Token
+  // Modal Khôi phục bằng Link / Token
   const [showRecoverModal, setShowRecoverModal] = useState(false);
   const [recoverInput, setRecoverInput] = useState('');
   const [recoverStatus, setRecoverStatus] = useState(null);
+  const [isRecovering, setIsRecovering] = useState(false);
 
-  // Trạng thái Modal Giả lập nhận Mail / Thêm Web-App sử dụng
+  // Modal Giả lập nhận Mail để test nhanh
   const [showSimulateModal, setShowSimulateModal] = useState(false);
   const [simServiceName, setSimServiceName] = useState('ChatGPT');
   const [simCustomService, setSimCustomService] = useState('');
   const [simSubject, setSimSubject] = useState('');
   const [simOtp, setSimOtp] = useState('589204');
 
-  // Trạng thái gắn thêm Web/App trực tiếp cho mail đang mở
+  // Gắn nhanh Web/App vào mail hiện tại
   const [quickAppInput, setQuickAppInput] = useState('');
 
-  // Thông báo Toast & Copy state
+  // Thông báo Toast & trạng thái đã copy
   const [toast, setToast] = useState(null);
   const [copiedKey, setCopiedKey] = useState('');
 
-  const showToast = (message, type = 'success') => {
+  const showToast = useCallback((message, type = 'success') => {
     setToast({ message, type });
-  };
+  }, []);
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3600);
+    const timer = setTimeout(() => setToast(null), 3800);
     return () => clearTimeout(timer);
   }, [toast]);
 
-  // Hàm sao chép an toàn trong môi trường iframe
-  const copyToClipboard = (text, keyLabel = 'copied', customToastMessage = 'Đã sao chép vào bộ nhớ tạm!') => {
+  const copyToClipboard = (text, keyLabel = 'copied', customToastMessage = 'Đã sao chép!') => {
     try {
-      const textArea = document.createElement('textarea');
-      textArea.value = text;
-      textArea.style.position = 'fixed';
-      textArea.style.left = '-9999px';
-      document.body.appendChild(textArea);
-      textArea.focus();
-      textArea.select();
-      document.execCommand('copy');
-      document.body.removeChild(textArea);
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).catch(() => {});
+      } else {
+        const textArea = document.createElement('textarea');
+        textArea.value = text;
+        textArea.style.position = 'fixed';
+        textArea.style.left = '-9999px';
+        document.body.appendChild(textArea);
+        textArea.focus();
+        textArea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textArea);
+      }
       setCopiedKey(keyLabel);
       showToast(customToastMessage, 'success');
       setTimeout(() => setCopiedKey(''), 2000);
@@ -542,7 +522,134 @@ export default function App() {
     }
   };
 
-  // Danh sách mail đang hoạt động (chưa bị ẩn/lưu trữ) và toàn bộ kho lưu trữ (bao gồm cả mail đã xóa tạm để test khôi phục)
+  // Gọi API lấy hộp thư đến của địa chỉ mail đang mở
+  const fetchInboxForAddress = useCallback(async (address, showSpinner = false) => {
+    if (!address) return;
+    if (showSpinner) setIsRefreshingInbox(true);
+    try {
+      const res = await fetch(
+        API_BASE + '/api/inbox?address=' + encodeURIComponent(address)
+      );
+      if (!res.ok) throw new Error('HTTP ' + res.status);
+      const data = await res.json();
+      setApiConnected(true);
+
+      const serverMessages = Array.isArray(data.messages)
+        ? data.messages.map(normalizeMessage)
+        : [];
+
+      setAccounts((prev) =>
+        prev.map((acc) => {
+          if (acc.address.toLowerCase() !== address.toLowerCase()) return acc;
+
+          // Tự động cập nhật thêm danh sách Web/App nhận diện được từ các email thật gửi về
+          const mergedServices = [...acc.services];
+          const existingNames = new Set(mergedServices.map((s) => s.name.toLowerCase()));
+          serverMessages.forEach((m) => {
+            const detected = resolveServiceApp(m.serviceName || m.senderName || m.senderEmail);
+            if (!existingNames.has(detected.name.toLowerCase())) {
+              existingNames.add(detected.name.toLowerCase());
+              mergedServices.push(detected);
+            }
+          });
+
+          // Giữ lại các thư giả lập cục bộ (nếu có) và ghép với thư thật từ server
+          const localSimMessages = acc.messages.filter((m) =>
+            String(m.id).startsWith('sim-')
+          );
+          const mergedMessages = [...serverMessages, ...localSimMessages];
+
+          return {
+            ...acc,
+            services: mergedServices,
+            messages: mergedMessages,
+          };
+        })
+      );
+    } catch (err) {
+      setApiConnected(false);
+    } finally {
+      if (showSpinner) setIsRefreshingInbox(false);
+    }
+  }, []);
+
+  // Gọi API tải danh sách mail đã tạo khi mở web + Tự động khôi phục nếu URL có ?token=... hoặc ?email=...
+  useEffect(() => {
+    let isMounted = true;
+
+    async function initApp() {
+      setIsLoadingList(true);
+      let loadedAccounts = [];
+
+      try {
+        const res = await fetch(API_BASE + '/api/list');
+        if (!res.ok) throw new Error('API list error');
+        const data = await res.json();
+        setApiConnected(true);
+
+        if (Array.isArray(data.mailboxes)) {
+          loadedAccounts = data.mailboxes.map((row) => normalizeMailbox(row, []));
+        }
+      } catch (err) {
+        setApiConnected(false);
+      }
+
+      // Kiểm tra xem người dùng có vừa bấm Link khôi phục trực tiếp không
+      let urlRecoveredAccount = null;
+      try {
+        const params = new URLSearchParams(window.location.search);
+        const urlToken = (params.get('token') || '').trim();
+        const urlEmail = (params.get('email') || '').trim();
+
+        if (urlToken || urlEmail) {
+          const recRes = await fetch(API_BASE + '/api/recover', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ token: urlToken, address: urlEmail }),
+          });
+          if (recRes.ok) {
+            const recData = await recRes.json();
+            if (recData.mailbox) {
+              const recMsgs = Array.isArray(recData.messages)
+                ? recData.messages.map(normalizeMessage)
+                : [];
+              urlRecoveredAccount = normalizeMailbox(recData.mailbox, recMsgs);
+            }
+          }
+        }
+      } catch (err) {
+        // Bỏ qua lỗi khôi phục URL tự động nếu mạng yếu
+      }
+
+      if (!isMounted) return;
+
+      if (urlRecoveredAccount) {
+        const filtered = loadedAccounts.filter(
+          (a) => a.address.toLowerCase() !== urlRecoveredAccount.address.toLowerCase()
+        );
+        const finalAccounts = [urlRecoveredAccount, ...filtered];
+        setAccounts(finalAccounts);
+        setActiveAccountId(urlRecoveredAccount.id);
+        if (urlRecoveredAccount.messages.length > 0) {
+          setSelectedMessageId(urlRecoveredAccount.messages[0].id);
+        }
+        showToast('Đã tự động khôi phục hộp thư từ Link: ' + urlRecoveredAccount.address);
+      } else {
+        setAccounts(loadedAccounts);
+        if (loadedAccounts.length > 0) {
+          setActiveAccountId(loadedAccounts[0].id);
+        }
+      }
+
+      setIsLoadingList(false);
+    }
+
+    initApp();
+    return () => {
+      isMounted = false;
+    };
+  }, [showToast]);
+
   const visibleAccounts = useMemo(
     () => accounts.filter((acc) => !acc.isArchived),
     [accounts]
@@ -557,11 +664,22 @@ export default function App() {
     return (
       accounts.find((a) => a.id === activeAccountId) ||
       visibleAccounts[0] ||
-      accounts[0]
+      accounts[0] ||
+      null
     );
   }, [accounts, activeAccountId, visibleAccounts]);
 
-  // Đảm bảo selectedMessageId luôn hợp lệ khi đổi tài khoản mail
+  // Tự động quét email mới mỗi 6 giây cho hộp thư đang mở
+  useEffect(() => {
+    if (!activeAccount || !activeAccount.address) return;
+    fetchInboxForAddress(activeAccount.address, false);
+    const interval = setInterval(() => {
+      fetchInboxForAddress(activeAccount.address, false);
+    }, 6000);
+    return () => clearInterval(interval);
+  }, [activeAccount?.address, fetchInboxForAddress]);
+
+  // Chọn sẵn thư đầu tiên khi đổi hộp thư
   useEffect(() => {
     if (activeAccount && activeAccount.messages.length > 0) {
       const exists = activeAccount.messages.some((m) => m.id === selectedMessageId);
@@ -573,23 +691,27 @@ export default function App() {
     }
   }, [activeAccount, selectedMessageId]);
 
-  // Tập hợp toàn bộ địa chỉ email đã từng được tạo (đảm bảo 100% không trùng lặp)
   const existingEmailSet = useMemo(() => {
     return new Set(accounts.map((acc) => acc.address.toLowerCase()));
   }, [accounts]);
 
-  // Kiểm tra trùng lặp theo thời gian thực khi người dùng gõ tên mail tùy chỉnh
+  // Kiểm tra trùng lặp theo thời gian thực khi gõ tên định danh
   useEffect(() => {
-    const cleanedLocal = customPrefix.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+    const cleanedLocal = customPrefix
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, '');
     if (!cleanedLocal) {
       setGeneratorError('');
       setDuplicateAccountMatch(null);
       return;
     }
-    const candidateEmail = `${cleanedLocal}@${selectedDomain}`.toLowerCase();
+    const candidateEmail = (cleanedLocal + '@' + selectedDomain).toLowerCase();
     if (existingEmailSet.has(candidateEmail)) {
       const matched = accounts.find((a) => a.address.toLowerCase() === candidateEmail);
-      setGeneratorError(`Địa chỉ "${candidateEmail}" đã từng được tạo trước đó! Hệ thống chặn tạo trùng lặp.`);
+      setGeneratorError(
+        'Địa chỉ "' + candidateEmail + '" đã tồn tại! Hệ thống chặn tạo trùng lặp.'
+      );
       setDuplicateAccountMatch(matched || null);
     } else {
       setGeneratorError('');
@@ -597,103 +719,102 @@ export default function App() {
     }
   }, [customPrefix, selectedDomain, existingEmailSet, accounts]);
 
-  // Sinh tên ngẫu nhiên đảm bảo chưa từng tồn tại trong lịch sử
-  const generateUniqueAddress = (domainToUse = selectedDomain, preferredPrefix = '') => {
-    let localPart = preferredPrefix.trim().toLowerCase().replace(/[^a-z0-9._-]/g, '');
+  // Tạo mail mới gọi trực tiếp Cloudflare Worker + D1 (Chống trùng lặp tuyệt đối ở Database)
+  const generateUniqueAddress = async (
+    domainToUse = selectedDomain,
+    preferredPrefix = ''
+  ) => {
+    let localPart = preferredPrefix
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9._-]/g, '');
 
     if (localPart) {
-      const fullCandidate = `${localPart}@${domainToUse}`.toLowerCase();
+      const fullCandidate = (localPart + '@' + domainToUse).toLowerCase();
       if (existingEmailSet.has(fullCandidate)) {
         const matched = accounts.find((a) => a.address.toLowerCase() === fullCandidate);
-        setGeneratorError(`Mail "${fullCandidate}" đã tồn tại trong danh sách! Không thể tạo trùng.`);
+        setGeneratorError('Mail "' + fullCandidate + '" đã tồn tại! Không thể tạo trùng.');
         setDuplicateAccountMatch(matched || null);
         showToast('Địa chỉ mail này đã tồn tại! Bạn có thể bấm "Sử dụng lại ngay".', 'error');
-        return null;
+        return;
       }
     } else {
-      // Sinh ngẫu nhiên với kiểm tra chống trùng lặp tuyệt đối
       let attempts = 0;
       do {
         const word = WORD_PREFIXES[Math.floor(Math.random() * WORD_PREFIXES.length)];
         const randomDigits = Math.floor(1000 + Math.random() * 9000);
-        localPart = `${word}.${randomDigits}`;
+        localPart = word + '.' + randomDigits;
         attempts++;
       } while (
-        existingEmailSet.has(`${localPart}@${domainToUse}`.toLowerCase()) &&
+        existingEmailSet.has((localPart + '@' + domainToUse).toLowerCase()) &&
         attempts < 500
       );
     }
 
-    const fullAddress = `${localPart}@${domainToUse}`;
-    const token = generateRecoveryToken(fullAddress);
-    const nowStr = new Date().toLocaleTimeString('vi-VN', {
-      hour: '2-digit',
-      minute: '2-digit',
-    }) + ' Hôm nay';
+    setIsCreating(true);
+    try {
+      const res = await fetch(API_BASE + '/api/create', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          localPart,
+          domain: domainToUse,
+          initialService: initialServiceInput.trim(),
+        }),
+      });
 
-    // Nếu người dùng nhập sẵn Web/App dự kiến dùng khi tạo mail
-    const initialServices = [];
-    if (initialServiceInput.trim()) {
-      initialServices.push(resolveServiceApp(initialServiceInput.trim()));
+      const data = await res.json();
+
+      if (res.status === 409 && data.error === 'DUPLICATE') {
+        const existingNorm = data.mailbox ? normalizeMailbox(data.mailbox, []) : null;
+        setGeneratorError(
+          'Mail "' + localPart + '@' + domainToUse + '" đã tồn tại trên hệ thống!'
+        );
+        if (existingNorm) {
+          setAccounts((prev) => {
+            const has = prev.some((a) => a.address === existingNorm.address);
+            return has ? prev : [existingNorm, ...prev];
+          });
+          setDuplicateAccountMatch(existingNorm);
+        }
+        showToast('Địa chỉ này đã từng được tạo trước đó!', 'error');
+        return;
+      }
+
+      if (!res.ok || !data.mailbox) {
+        throw new Error(data.error || 'Lỗi máy chủ khi tạo mail');
+      }
+
+      setApiConnected(true);
+      const createdAccount = normalizeMailbox(data.mailbox, []);
+
+      setAccounts((prev) => [createdAccount, ...prev]);
+      setActiveAccountId(createdAccount.id);
+      setSelectedMessageId(null);
+      setCustomPrefix('');
+      setInitialServiceInput('');
+      setGeneratorError('');
+      setDuplicateAccountMatch(null);
+      showToast('Đã tạo mail thật không trùng lặp: ' + createdAccount.address);
+    } catch (err) {
+      setApiConnected(false);
+      showToast(
+        'Lỗi kết nối Worker API (' + (err.message || 'Kiểm tra lại Binding DB') + ')',
+        'error'
+      );
+    } finally {
+      setIsCreating(false);
     }
-
-    const welcomeOtp = Math.floor(100000 + Math.random() * 900000).toString();
-    const welcomeService = initialServices[0] ? initialServices[0].name : 'Hệ thống VMail';
-
-    const newAccount = {
-      id: `acc-${Date.now()}`,
-      address: fullAddress,
-      localPart,
-      domain: domainToUse,
-      token,
-      createdAt: nowStr,
-      note: initialServiceInput.trim()
-        ? `Đăng ký ${initialServiceInput.trim()}`
-        : 'Mail tạo mới',
-      isArchived: false,
-      services: initialServices,
-      messages: [
-        {
-          id: `msg-${Date.now()}`,
-          senderName: initialServices[0] ? `${initialServices[0].name} Team` : 'VMail Identity Guard',
-          senderEmail: initialServices[0]
-            ? `no-reply@${initialServices[0].name.toLowerCase().replace(/[^a-z0-9]/g, '')}.com`
-            : 'guard@vmail.id.vn',
-          serviceName: welcomeService,
-          subject: initialServices[0]
-            ? `Xác thực đăng ký ${initialServices[0].name} - Mã OTP: ${welcomeOtp}`
-            : `Khởi tạo hộp thư ${fullAddress} thành công (Token: ${token})`,
-          otp: welcomeOtp,
-          timestamp: 'Vừa xong',
-          isRead: false,
-          body: `Chào mừng bạn!\n\nĐịa chỉ mail ảo "${fullAddress}" đã được khởi tạo độc quyền (đảm bảo không trùng lặp).\n\n• Mã Token khôi phục riêng của mail này: ${token}\n• Link khôi phục nhanh: ${buildRecoveryLink(fullAddress, token)}\n${
-            initialServices[0]
-              ? `\n• Dịch vụ đã liên kết: ${initialServices[0].name}\n• Mã xác thực (OTP) mẫu: ${welcomeOtp}`
-              : ''
-          }\n\nBạn có thể lưu lại Mã Token hoặc Link khôi phục để mở lại hộp thư này bất cứ lúc nào!`,
-        },
-      ],
-    };
-
-    setAccounts((prev) => [newAccount, ...prev]);
-    setActiveAccountId(newAccount.id);
-    setSelectedMessageId(newAccount.messages[0].id);
-    setCustomPrefix('');
-    setInitialServiceInput('');
-    setGeneratorError('');
-    setDuplicateAccountMatch(null);
-    showToast(`Đã tạo mail mới không trùng lặp: ${fullAddress}`);
-    return newAccount;
   };
 
-  // Xử lý khôi phục mail từ Mã Token hoặc Link khôi phục
-  const handleRecoverEmail = (e) => {
+  // Khôi phục mail bằng Mã Token hoặc Link khôi phục (gọi thẳng API D1)
+  const handleRecoverEmail = async (e) => {
     if (e) e.preventDefault();
     const raw = recoverInput.trim();
     if (!raw) {
       setRecoverStatus({
         type: 'error',
-        text: 'Vui lòng nhập Mã Token (VD: VM-7K9P-...) hoặc dán đường dẫn Link khôi phục mail.',
+        text: 'Vui lòng nhập Mã Token (VD: VM-...) hoặc dán đường dẫn Link khôi phục mail.',
       });
       return;
     }
@@ -701,13 +822,21 @@ export default function App() {
     let extractedToken = '';
     let extractedEmail = '';
 
-    // Kiểm tra nếu người dùng dán Link khôi phục (có chứa ?email=...&token=... hoặc ?recover=...)
-    if (raw.startsWith('http://') || raw.startsWith('https://') || raw.includes('token=') || raw.includes('email=')) {
+    if (
+      raw.startsWith('http://') ||
+      raw.startsWith('https://') ||
+      raw.includes('token=') ||
+      raw.includes('email=')
+    ) {
       try {
         const queryString = raw.includes('?') ? raw.split('?')[1] : raw;
         const params = new URLSearchParams(queryString);
-        extractedToken = (params.get('token') || params.get('recover') || '').trim().toUpperCase();
-        extractedEmail = (params.get('email') || params.get('mail') || '').trim().toLowerCase();
+        extractedToken = (params.get('token') || params.get('recover') || '')
+          .trim()
+          .toUpperCase();
+        extractedEmail = (params.get('email') || params.get('mail') || '')
+          .trim()
+          .toLowerCase();
       } catch (err) {
         extractedToken = raw.toUpperCase();
       }
@@ -717,77 +846,86 @@ export default function App() {
       extractedToken = raw.toUpperCase();
     }
 
-    // Tìm trong danh sách đã tạo (kể cả những mail đã ẩn/lưu trữ)
-    const foundAccount = accounts.find((acc) => {
-      const matchToken = extractedToken && acc.token.toUpperCase() === extractedToken;
-      const matchEmail = extractedEmail && acc.address.toLowerCase() === extractedEmail;
-      return matchToken || matchEmail;
-    });
-
-    if (foundAccount) {
-      // Nếu mail đang ở trạng thái ẩn/lưu trữ thì khôi phục lại vào danh sách chính
-      setAccounts((prev) =>
-        prev.map((acc) =>
-          acc.id === foundAccount.id ? { ...acc, isArchived: false } : acc
-        )
-      );
-      setActiveAccountId(foundAccount.id);
-      setRecoverStatus({
-        type: 'success',
-        text: `Khôi phục thành công hộp thư "${foundAccount.address}" cùng toàn bộ ${foundAccount.messages.length} email và ${foundAccount.services.length} Web/App liên kết!`,
-        account: foundAccount,
+    setIsRecovering(true);
+    try {
+      const res = await fetch(API_BASE + '/api/recover', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          token: extractedToken,
+          address: extractedEmail,
+        }),
       });
-      showToast(`Đã khôi phục mail: ${foundAccount.address}`);
-      return;
-    }
+      const data = await res.json();
 
-    // Nếu người dùng dán một Link khôi phục hợp lệ của phiên trước chưa có trong bộ nhớ hiện tại -> Tái tạo hộp thư từ Link/Token đó!
-    if (extractedEmail && extractedEmail.includes('@')) {
-      const [localPart, domainPart] = extractedEmail.split('@');
-      const finalToken = extractedToken || generateRecoveryToken(extractedEmail);
-      const restoredAcc = {
-        id: `acc-restored-${Date.now()}`,
-        address: extractedEmail,
-        localPart,
-        domain: domainPart,
-        token: finalToken,
-        createdAt: 'Khôi phục từ Link/Token',
-        note: 'Khôi phục qua đường dẫn bảo mật',
-        isArchived: false,
-        services: [],
-        messages: [
-          {
-            id: `msg-restored-${Date.now()}`,
-            senderName: 'VMail Recovery Engine',
-            senderEmail: 'recovery@vmail.id.vn',
-            serviceName: 'VMail Recovery',
-            subject: `Hộp thư ${extractedEmail} đã được khôi phục thành công!`,
-            otp: '',
-            timestamp: 'Vừa xong',
-            isRead: false,
-            body: `Xin chào,\n\nHộp thư ${extractedEmail} đã được khôi phục thông qua Mã Token / Link khôi phục (${finalToken}).\nHiện tại bạn có thể tiếp tục nhận thư mới và tra cứu các dịch vụ đã đăng ký.`,
-          },
-        ],
-      };
+      if (res.ok && data.mailbox) {
+        setApiConnected(true);
+        const recMsgs = Array.isArray(data.messages)
+          ? data.messages.map(normalizeMessage)
+          : [];
+        const restored = normalizeMailbox(data.mailbox, recMsgs);
+        restored.isArchived = false;
 
-      setAccounts((prev) => [restoredAcc, ...prev]);
-      setActiveAccountId(restoredAcc.id);
-      setRecoverStatus({
-        type: 'success',
-        text: `Đã tái kích hoạt địa chỉ "${extractedEmail}" với Token ${finalToken}!`,
-        account: restoredAcc,
+        setAccounts((prev) => {
+          const others = prev.filter(
+            (a) => a.address.toLowerCase() !== restored.address.toLowerCase()
+          );
+          return [restored, ...others];
+        });
+        setActiveAccountId(restored.id);
+        if (restored.messages.length > 0) {
+          setSelectedMessageId(restored.messages[0].id);
+        }
+        setRecoverStatus({
+          type: 'success',
+          text:
+            'Khôi phục thành công hộp thư "' +
+            restored.address +
+            '" cùng ' +
+            restored.messages.length +
+            ' email trong kho dữ liệu!',
+        });
+        showToast('Đã khôi phục mail: ' + restored.address);
+        return;
+      }
+
+      // Kiểm tra dự phòng trong bộ nhớ phiên hiện tại (trường hợp vừa bấm Ẩn test khôi phục)
+      const localFound = accounts.find((acc) => {
+        const matchToken = extractedToken && acc.token.toUpperCase() === extractedToken;
+        const matchEmail = extractedEmail && acc.address.toLowerCase() === extractedEmail;
+        return matchToken || matchEmail;
       });
-      showToast(`Đã khôi phục mail: ${extractedEmail}`);
-      return;
-    }
 
-    setRecoverStatus({
-      type: 'error',
-      text: 'Không tìm thấy hộp thư khớp với Mã Token hoặc Link này. Hãy kiểm tra lại mã (VD: VM-7K9P-4X2M-9Q8L).',
-    });
+      if (localFound) {
+        setAccounts((prev) =>
+          prev.map((acc) =>
+            acc.id === localFound.id ? { ...acc, isArchived: false } : acc
+          )
+        );
+        setActiveAccountId(localFound.id);
+        setRecoverStatus({
+          type: 'success',
+          text: 'Khôi phục thành công hộp thư "' + localFound.address + '"!',
+        });
+        showToast('Đã khôi phục mail: ' + localFound.address);
+        return;
+      }
+
+      setRecoverStatus({
+        type: 'error',
+        text: data.error || 'Không tìm thấy hộp thư khớp với Mã Token hoặc Link này.',
+      });
+    } catch (err) {
+      setRecoverStatus({
+        type: 'error',
+        text: 'Lỗi kết nối API khôi phục. Vui lòng thử lại.',
+      });
+    } finally {
+      setIsRecovering(false);
+    }
   };
 
-  // Thêm Web/App thủ công vào mail đang chọn
+  // Gắn thêm Web/App thủ công cho mail hiện tại
   const handleAddServiceToActive = (e) => {
     e.preventDefault();
     const raw = quickAppInput.trim();
@@ -810,12 +948,11 @@ export default function App() {
     setQuickAppInput('');
     showToast(
       resolved.hasIcon
-        ? `Đã gắn icon ứng dụng "${resolved.name}" vào ${activeAccount.address}`
-        : `Đã gắn tên chữ "${resolved.name}" (chưa có icon riêng) vào ${activeAccount.address}`
+        ? 'Đã gắn icon "' + resolved.name + '" vào ' + activeAccount.address
+        : 'Đã gắn nhãn chữ "' + resolved.name + '" vào ' + activeAccount.address
     );
   };
 
-  // Xóa nhãn Web/App khỏi mail
   const handleRemoveServiceFromActive = (serviceId) => {
     if (!activeAccount) return;
     setAccounts((prev) =>
@@ -827,7 +964,7 @@ export default function App() {
     );
   };
 
-  // Giả lập nhận email thực tế từ một Website hoặc App bất kỳ
+  // Giả lập nhanh 1 email để test giao diện đọc thư & nhận diện icon
   const handleSimulateIncomingEmail = (e) => {
     e.preventDefault();
     if (!activeAccount) return;
@@ -844,22 +981,37 @@ export default function App() {
 
     const senderEmail = preset
       ? preset.senderEmail
-      : `no-reply@${targetAppName.toLowerCase().replace(/[^a-z0-9]/g, '')}.vn`;
+      : 'no-reply@' + targetAppName.toLowerCase().replace(/[^a-z0-9]/g, '') + '.vn';
 
     const subject =
       simSubject.trim() ||
-      `${preset ? preset.subjectPrefix : `Xác thực tài khoản ${targetAppName}:`} ${generatedOtp}`;
+      (preset ? preset.subjectPrefix : 'Xác thực tài khoản ' + targetAppName + ':') +
+        ' ' +
+        generatedOtp;
 
     const newMsg = {
-      id: `msg-${Date.now()}`,
+      id: 'sim-' + Date.now(),
       senderName: targetAppName,
       senderEmail,
       serviceName: resolvedService.name,
       subject,
       otp: generatedOtp,
-      timestamp: 'Vừa xong',
+      timestamp: 'Vừa xong (Test)',
       isRead: false,
-      body: `Xin chào ${activeAccount.address},\n\nBạn vừa sử dụng địa chỉ email này để đăng ký hoặc đăng nhập trên hệ thống ${resolvedService.name}.\n\n• Mã xác thực (OTP) của bạn là: ${generatedOtp}\n• Website / Ứng dụng: ${resolvedService.name} (${senderEmail})\n\nHệ thống VMail đã tự động nhận diện "${resolvedService.name}" và thêm vào danh sách Web/App đã sử dụng của email này.`,
+      body:
+        'Xin chào ' +
+        activeAccount.address +
+        ',\n\nBạn vừa thử nghiệm nhận email từ ' +
+        resolvedService.name +
+        '.\n\n• Mã xác thực (OTP): ' +
+        generatedOtp +
+        '\n• Website / Ứng dụng: ' +
+        resolvedService.name +
+        ' (' +
+        senderEmail +
+        ')\n\nĐể nhận email thật 100%, bạn chỉ cần gửi thư từ Gmail hoặc đăng ký trên web/app bằng địa chỉ ' +
+        activeAccount.address +
+        ' và đợi 5 giây.',
     };
 
     setAccounts((prev) =>
@@ -882,10 +1034,10 @@ export default function App() {
     setShowSimulateModal(false);
     setSimSubject('');
     setSimOtp(Math.floor(100000 + Math.random() * 900000).toString());
-    showToast(`Hộp thư vừa nhận 1 email mới từ ${resolvedService.name}!`);
+    showToast('Đã thêm thư thử nghiệm từ ' + resolvedService.name + '!');
   };
 
-  // Ẩn / Lưu trữ tạm thời 1 mail khỏi danh sách để người dùng có thể thử khôi phục bằng Token/Link
+  // Ẩn tạm thời 1 mail khỏi giao diện để test khôi phục bằng Token/Link
   const handleArchiveAccount = (acc) => {
     setAccounts((prev) =>
       prev.map((item) =>
@@ -897,7 +1049,7 @@ export default function App() {
       setActiveAccountId(remaining[0].id);
     }
     showToast(
-      `Đã đưa "${acc.address}" vào kho lưu trữ ẩn. Bạn có thể khôi phục lại bằng Token: ${acc.token}`
+      'Đã ẩn "' + acc.address + '". Bạn có thể khôi phục lại bằng Token: ' + acc.token
     );
   };
 
@@ -924,7 +1076,6 @@ export default function App() {
     );
   }, [activeAccount, selectedMessageId, filteredMessages]);
 
-  // Đánh dấu đã đọc khi chọn thư
   const handleSelectMessage = (msgId) => {
     setSelectedMessageId(msgId);
     if (!activeAccount) return;
@@ -941,7 +1092,6 @@ export default function App() {
     );
   };
 
-  // Xóa 1 thư trong hộp thư
   const handleDeleteMessage = (msgId) => {
     if (!activeAccount) return;
     setAccounts((prev) =>
@@ -953,10 +1103,9 @@ export default function App() {
         };
       })
     );
-    showToast('Đã xóa thư khỏi hộp thư đến.');
+    showToast('Đã ẩn thư khỏi danh sách hiển thị.');
   };
 
-  // Danh sách tất cả các dịch vụ đã từng xuất hiện để làm bộ lọc nhanh
   const allUsedServices = useMemo(() => {
     const map = new Map();
     visibleAccounts.forEach((acc) => {
@@ -969,7 +1118,6 @@ export default function App() {
     return Array.from(map.values());
   }, [visibleAccounts]);
 
-  // Lọc danh sách các mail đã tạo (Vault)
   const filteredVaultAccounts = useMemo(() => {
     return visibleAccounts.filter((acc) => {
       const q = vaultSearch.trim().toLowerCase();
@@ -1001,7 +1149,7 @@ export default function App() {
     >
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-md animate-bounce">
+        <div className="fixed bottom-5 right-5 z-50 max-w-sm">
           <div
             className={`flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl border ${
               toast.type === 'error'
@@ -1016,6 +1164,7 @@ export default function App() {
             )}
             <span className="text-sm font-medium">{toast.message}</span>
             <button
+              type="button"
               onClick={() => setToast(null)}
               className="ml-2 opacity-80 hover:opacity-100"
             >
@@ -1025,7 +1174,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Top Header */}
+      {/* Header */}
       <header
         className={`sticky top-0 z-30 border-b backdrop-blur-md ${
           darkMode
@@ -1034,53 +1183,60 @@ export default function App() {
         }`}
       >
         <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md shadow-emerald-500/20">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md shadow-emerald-500/20 shrink-0">
               <Mail className="w-5 h-5" />
             </div>
-            <div>
-              <div className="flex items-center gap-2">
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h1 className="font-bold text-base sm:text-lg tracking-tight">
                   VMail<span className="text-emerald-500">.Studio</span>
                 </h1>
                 <span
-                  className={`text-[11px] font-mono uppercase px-2 py-0.5 rounded-full font-semibold ${
-                    darkMode
-                      ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
-                      : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                  className={`inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold ${
+                    apiConnected
+                      ? darkMode
+                        ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
+                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
+                      : 'bg-rose-500/15 text-rose-500 border border-rose-500/30'
                   }`}
                 >
-                  Chống Trùng Lặp • Lưu Token
+                  {apiConnected ? (
+                    <Wifi className="w-3 h-3" />
+                  ) : (
+                    <WifiOff className="w-3 h-3" />
+                  )}
+                  <span>{apiConnected ? 'API Đã Kết Nối' : 'Mất Kết Nối API'}</span>
                 </span>
               </div>
               <p
-                className={`text-xs hidden sm:block ${
+                className={`text-xs hidden sm:block truncate ${
                   darkMode ? 'text-slate-400' : 'text-slate-500'
                 }`}
               >
-                Tạo mail ảo từ domain hệ thống sẵn có • Nhận diện Icon Web/App • Khôi phục bằng Link & Token
+                Domain thật: @gmailaotrail.ggff.net • Tự nhận diện Icon Web/App • Khôi phục Link & Token
               </p>
             </div>
           </div>
 
-          {/* Right Action Controls */}
-          <div className="flex items-center gap-2 sm:gap-3">
+          <div className="flex items-center gap-2 shrink-0">
             <button
               type="button"
               onClick={() => {
                 setRecoverStatus(null);
                 setShowRecoverModal(true);
               }}
-              className={`inline-flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
                 darkMode
                   ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30 hover:bg-indigo-500/25'
                   : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
               }`}
             >
               <Key className="w-4 h-4" />
-              <span>Khôi phục bằng Token / Link</span>
+              <span className="hidden xs:inline">Khôi phục Token / Link</span>
+              <span className="xs:hidden">Khôi phục</span>
               {archivedAccounts.length > 0 && (
-                <span className="px-1.5 py-0.2 rounded-full bg-indigo-600 text-white text-[10px]">
+                <span className="px-1.5 rounded-full bg-indigo-600 text-white text-[10px]">
                   {archivedAccounts.length}
                 </span>
               )}
@@ -1094,7 +1250,7 @@ export default function App() {
                   ? 'bg-slate-800 border-slate-700 text-amber-400 hover:bg-slate-700'
                   : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
               }`}
-              title="Chuyển đổi giao diện Sáng / Tối"
+              title="Đổi giao diện Sáng / Tối"
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -1128,20 +1284,19 @@ export default function App() {
                     darkMode ? 'text-slate-400' : 'text-slate-500'
                   }`}
                 >
-                  Tự động kiểm tra chống trùng lặp với {accounts.length} mail đã tạo trong hệ thống
+                  Chống trùng lặp tuyệt đối trên Cloudflare D1 • Đã tạo {accounts.length} mail
                 </p>
               </div>
             </div>
             <span className="text-xs text-emerald-500 font-semibold flex items-center gap-1.5 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
-              <ShieldCheck className="w-4 h-4" /> Đã kết nối MX nhận mail tự động
+              <ShieldCheck className="w-4 h-4" /> MX Nhận Mail Thật
             </span>
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-            {/* Bước 1: Chọn Domain */}
             <div className="md:col-span-4">
               <label className="block text-xs font-semibold mb-1.5">
-                Chọn Domain sẵn có của hệ thống:
+                Domain hệ thống sẵn có:
               </label>
               <select
                 value={selectedDomain}
@@ -1154,13 +1309,12 @@ export default function App() {
               >
                 {DEFAULT_DOMAINS.map((d) => (
                   <option key={d.domain} value={d.domain}>
-                    @{d.domain} — ({d.label})
+                    @{d.domain} ({d.badge})
                   </option>
                 ))}
               </select>
             </div>
 
-            {/* Bước 2: Đặt tên định danh */}
             <div className="md:col-span-4">
               <label className="block text-xs font-semibold mb-1.5">
                 Đặt tên định danh (Để trống = Tự sinh ngẫu nhiên):
@@ -1170,7 +1324,7 @@ export default function App() {
                   type="text"
                   value={customPrefix}
                   onChange={(e) => setCustomPrefix(e.target.value)}
-                  placeholder="VD: shop.vip2026"
+                  placeholder="VD: test.vip2026"
                   className={`w-full px-3 py-2.5 text-xs sm:text-sm font-mono focus:outline-none ${
                     darkMode
                       ? 'bg-[#090D16] text-slate-100 placeholder-slate-500'
@@ -1178,7 +1332,7 @@ export default function App() {
                   }`}
                 />
                 <span
-                  className={`px-3 py-2.5 text-xs font-mono font-semibold border-l shrink-0 ${
+                  className={`px-2.5 py-2.5 text-xs font-mono font-semibold border-l shrink-0 ${
                     darkMode
                       ? 'bg-slate-800 border-slate-700 text-emerald-400'
                       : 'bg-slate-100 border-slate-200 text-emerald-700'
@@ -1189,7 +1343,6 @@ export default function App() {
               </div>
             </div>
 
-            {/* Bước 3: Gắn Web/App dự kiến */}
             <div className="md:col-span-4">
               <label className="block text-xs font-semibold mb-1.5">
                 Dùng cho Web / App nào? (Tự hiện Icon hoặc Chữ):
@@ -1208,7 +1361,6 @@ export default function App() {
             </div>
           </div>
 
-          {/* Cảnh báo trùng lặp nếu có */}
           {generatorError && (
             <div className="mt-3 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-1.5 font-semibold">
@@ -1229,7 +1381,7 @@ export default function App() {
                     setActiveAccountId(duplicateAccountMatch.id);
                     setCustomPrefix('');
                     showToast(
-                      `Đã chuyển sang sử dụng lại mail: ${duplicateAccountMatch.address}`
+                      'Đã mở lại địa chỉ mail cũ: ' + duplicateAccountMatch.address
                     );
                   }}
                   className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold text-xs hover:bg-rose-500 shrink-0"
@@ -1240,10 +1392,10 @@ export default function App() {
             </div>
           )}
 
-          {/* Nút bấm Tạo Mail */}
           <div className="flex flex-wrap items-center justify-end gap-3 mt-4 pt-3 border-t border-slate-200/60 dark:border-slate-800">
             <button
               type="button"
+              disabled={isCreating}
               onClick={() => generateUniqueAddress(selectedDomain, '')}
               className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm border transition-all ${
                 darkMode
@@ -1251,29 +1403,35 @@ export default function App() {
                   : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
               }`}
             >
-              <RefreshCw className="w-4 h-4 text-emerald-500" />
-              <span>Đổi Nhanh Mail Ngẫu Nhiên Khác</span>
+              <RefreshCw
+                className={`w-4 h-4 text-emerald-500 ${isCreating ? 'animate-spin' : ''}`}
+              />
+              <span>Tạo Mail Ngẫu Nhiên</span>
             </button>
 
             <button
               type="button"
-              disabled={Boolean(generatorError)}
+              disabled={Boolean(generatorError) || isCreating}
               onClick={() => generateUniqueAddress(selectedDomain, customPrefix)}
               className={`flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm text-white shadow-sm transition-all ${
-                generatorError
+                generatorError || isCreating
                   ? 'bg-slate-400 cursor-not-allowed opacity-60'
                   : 'bg-emerald-600 hover:bg-emerald-500'
               }`}
             >
               <Plus className="w-4 h-4" />
               <span>
-                {customPrefix.trim() ? 'Tạo Mail Theo Tên Này' : 'Tạo Mail Ảo Mới Ngay'}
+                {isCreating
+                  ? 'Đang tạo trên máy chủ...'
+                  : customPrefix.trim()
+                  ? 'Tạo Mail Theo Tên Này'
+                  : 'Tạo Mail Ảo Mới Ngay'}
               </span>
             </button>
           </div>
         </section>
 
-        {/* 2. NƠI XEM MAIL HIỆN TẠI & THÔNG TIN KHÔI PHỤC (KÈM HỘP THƯ ĐẾN) */}
+        {/* 2. NƠI XEM MAIL HIỆN TẠI & THÔNG TIN KHÔI PHỤC */}
         <section
           className={`rounded-2xl border shadow-sm overflow-hidden ${
             darkMode
@@ -1281,479 +1439,512 @@ export default function App() {
               : 'bg-white border-slate-200/90'
           }`}
         >
-          {/* Phần đầu: Thông tin Mail hiện tại & Thông tin khôi phục */}
-          {activeAccount && (
-            <div className="p-5 border-b border-slate-200/70 dark:border-slate-800 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="flex items-center gap-2.5">
-                  <span className="w-7 h-7 rounded-lg bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
-                    2
-                  </span>
-                  <div>
-                    <div className="flex items-center gap-2">
-                      <h2 className="font-bold text-sm sm:text-base">
-                        Mail Hiện Tại & Thông Tin Khôi Phục
-                      </h2>
-                      <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
-                        <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                        Đang kích hoạt
-                      </span>
-                    </div>
-                    <p className="text-xs text-slate-400">
-                      Tạo lúc: {activeAccount.createdAt} • Sao chép Token hoặc Link bên dưới để khôi phục bất kỳ lúc nào
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() => setShowSimulateModal(true)}
-                    className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all"
-                  >
-                    <Send className="w-3.5 h-3.5" />
-                    <span>Giả lập nhận Mail / OTP</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => handleArchiveAccount(activeAccount)}
-                    className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-all ${
-                      darkMode
-                        ? 'border-slate-700 text-slate-400 hover:text-rose-400 hover:border-rose-500/40'
-                        : 'border-slate-200 text-slate-600 hover:text-rose-600 hover:border-rose-200'
-                    }`}
-                    title="Ẩn khỏi danh sách để thử nghiệm khôi phục lại bằng Token/Link"
-                  >
-                    <Archive className="w-3.5 h-3.5" />
-                    <span className="hidden sm:inline">Ẩn để test khôi phục</span>
-                  </button>
-                </div>
+          {isLoadingList ? (
+            <div className="p-10 text-center">
+              <RefreshCw className="w-7 h-7 text-emerald-500 animate-spin mx-auto mb-2" />
+              <p className="text-sm font-medium text-slate-400">
+                Đang tải danh sách hộp thư từ Cloudflare D1...
+              </p>
+            </div>
+          ) : !activeAccount ? (
+            <div className="p-10 text-center space-y-3">
+              <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto">
+                <Mail className="w-6 h-6" />
               </div>
-
-              {/* Khung Địa chỉ Mail hiện tại + Thông tin khôi phục (Token & Link) */}
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                {/* Địa chỉ Mail */}
-                <div
-                  className={`lg:col-span-5 p-4 rounded-xl border flex items-center justify-between gap-3 ${
-                    darkMode
-                      ? 'bg-[#090D16] border-slate-800'
-                      : 'bg-slate-50 border-slate-200/80'
-                  }`}
-                >
-                  <div className="min-w-0">
-                    <div className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 mb-0.5">
-                      Địa chỉ Mail ảo đang xem
-                    </div>
-                    <div className="font-mono text-lg sm:text-xl font-bold tracking-tight truncate select-all text-emerald-500">
-                      {activeAccount.address}
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    onClick={() =>
-                      copyToClipboard(
-                        activeAccount.address,
-                        'main-email',
-                        `Đã sao chép địa chỉ: ${activeAccount.address}`
-                      )
-                    }
-                    className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-semibold text-xs bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all shrink-0"
-                  >
-                    {copiedKey === 'main-email' ? (
-                      <>
-                        <Check className="w-4 h-4" />
-                        <span>Đã chép</span>
-                      </>
-                    ) : (
-                      <>
-                        <Copy className="w-4 h-4" />
-                        <span>Sao chép Mail</span>
-                      </>
-                    )}
-                  </button>
-                </div>
-
-                {/* Khung Token & Link Khôi Phục */}
-                <div
-                  className={`lg:col-span-7 rounded-xl p-3.5 border flex flex-col justify-center ${
-                    darkMode
-                      ? 'bg-indigo-950/20 border-indigo-500/25'
-                      : 'bg-indigo-50/70 border-indigo-200/80'
-                  }`}
-                >
-                  <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-                    {/* Mã Token riêng */}
-                    <div
-                      className={`sm:col-span-5 flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
-                        darkMode
-                          ? 'bg-slate-900/90 border-slate-800'
-                          : 'bg-white border-indigo-100'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[10px] uppercase text-slate-400 font-semibold flex items-center gap-1">
-                          <Lock className="w-3 h-3 text-indigo-500" />
-                          <span>Mã Token khôi phục</span>
-                        </div>
-                        <div className="font-mono text-xs sm:text-sm font-bold text-indigo-500 truncate select-all">
-                          {activeAccount.token}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyToClipboard(
-                            activeAccount.token,
-                            'active-token',
-                            `Đã sao chép Mã Token: ${activeAccount.token}`
-                          )
-                        }
-                        className={`p-1.5 rounded-lg border text-xs font-medium shrink-0 ${
-                          darkMode
-                            ? 'border-slate-700 hover:bg-slate-800 text-slate-300'
-                            : 'border-slate-200 hover:bg-slate-100 text-slate-700'
-                        }`}
-                        title="Sao chép mã Token"
-                      >
-                        {copiedKey === 'active-token' ? (
-                          <Check className="w-3.5 h-3.5 text-emerald-500" />
-                        ) : (
-                          <Copy className="w-3.5 h-3.5" />
-                        )}
-                      </button>
-                    </div>
-
-                    {/* Link khôi phục trực tiếp */}
-                    <div
-                      className={`sm:col-span-7 flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
-                        darkMode
-                          ? 'bg-slate-900/90 border-slate-800'
-                          : 'bg-white border-indigo-100'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <div className="text-[10px] uppercase text-slate-400 font-semibold">
-                          Link khôi phục trực tiếp
-                        </div>
-                        <div className="font-mono text-xs truncate select-all opacity-85">
-                          {activeRecoveryLink}
-                        </div>
-                      </div>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          copyToClipboard(
-                            activeRecoveryLink,
-                            'active-link',
-                            'Đã sao chép Link khôi phục của mail này!'
-                          )
-                        }
-                        className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold shrink-0 ${
-                          darkMode
-                            ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20'
-                            : 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
-                        }`}
-                      >
-                        {copiedKey === 'active-link' ? (
-                          <>
-                            <Check className="w-3.5 h-3.5 text-emerald-500" />
-                            <span>Đã chép</span>
-                          </>
-                        ) : (
-                          <>
-                            <Link2 className="w-3.5 h-3.5" />
-                            <span>Chép Link</span>
-                          </>
-                        )}
-                      </button>
-                    </div>
-                  </div>
-                </div>
-              </div>
-
-              {/* Danh sách Web / App đã sử dụng trên mail hiện tại */}
-              <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex items-center gap-1.5 text-xs font-semibold mr-1">
-                    <Layers className="w-4 h-4 text-emerald-500" />
-                    <span>Web / App đã dùng ({activeAccount.services.length}):</span>
-                  </div>
-                  {activeAccount.services.length === 0 ? (
-                    <span
-                      className={`text-xs italic ${
-                        darkMode ? 'text-slate-500' : 'text-slate-400'
-                      }`}
-                    >
-                      Chưa có Web/App nào.
+              <h3 className="font-bold text-base">Chưa có địa chỉ Mail ảo nào</h3>
+              <p className="text-xs text-slate-400 max-w-md mx-auto">
+                Hãy bấm nút <strong>"Tạo Mail Ảo Mới Ngay"</strong> ở mục 1 phía trên để khởi tạo địa chỉ mail thật đầu tiên trên tên miền{' '}
+                <span className="font-mono text-emerald-500">@gmailaotrail.ggff.net</span>.
+              </p>
+              <button
+                type="button"
+                onClick={() => generateUniqueAddress(selectedDomain, '')}
+                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm"
+              >
+                + Tạo Mail Đầu Tiên Ngay
+              </button>
+            </div>
+          ) : (
+            <>
+              <div className="p-5 border-b border-slate-200/70 dark:border-slate-800 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5">
+                    <span className="w-7 h-7 rounded-lg bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
+                      2
                     </span>
-                  ) : (
-                    activeAccount.services.map((srv) => (
-                      <ServiceBadge
-                        key={srv.id}
-                        service={srv}
-                        darkMode={darkMode}
-                        onRemove={handleRemoveServiceFromActive}
+                    <div>
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <h2 className="font-bold text-sm sm:text-base">
+                          Mail Hiện Tại & Thông Tin Khôi Phục
+                        </h2>
+                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          Tự quét thư mỗi 6s
+                        </span>
+                      </div>
+                      <p className="text-xs text-slate-400">
+                        Tạo lúc: {activeAccount.createdAt} • Lưu Mã Token hoặc Link để mở lại hộp thư bất cứ lúc nào
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => fetchInboxForAddress(activeAccount.address, true)}
+                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
+                        darkMode
+                          ? 'bg-slate-800 border-slate-700 text-emerald-400 hover:bg-slate-700'
+                          : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                      }`}
+                    >
+                      <RefreshCw
+                        className={`w-3.5 h-3.5 ${isRefreshingInbox ? 'animate-spin' : ''}`}
                       />
-                    ))
-                  )}
-                </div>
+                      <span>Làm mới thư</span>
+                    </button>
 
-                {/* Form gắn nhanh tên Web/App */}
-                <form
-                  onSubmit={handleAddServiceToActive}
-                  className="inline-flex items-center gap-1.5"
-                >
-                  <input
-                    type="text"
-                    value={quickAppInput}
-                    onChange={(e) => setQuickAppInput(e.target.value)}
-                    placeholder="+ Gắn thêm Web/App (VD: Shopee, WebABC)..."
-                    className={`px-2.5 py-1 rounded-lg text-xs border focus:outline-none focus:ring-2 focus:ring-emerald-500/40 w-56 ${
-                      darkMode
-                        ? 'bg-slate-900 border-slate-700 text-slate-200 placeholder-slate-500'
-                        : 'bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400'
-                    }`}
-                  />
-                  <button
-                    type="submit"
-                    className="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 transition-all"
-                  >
-                    Thêm
-                  </button>
-                </form>
-              </div>
-            </div>
-          )}
-
-          {/* Phần dưới của المục 2: Hộp Thư Đến & Đọc Mail Hiện Tại */}
-          <div>
-            <div className="px-5 py-3.5 border-b border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/40">
-              <div className="flex items-center gap-2">
-                <Inbox className="w-4 h-4 text-emerald-500" />
-                <h3 className="font-bold text-xs sm:text-sm">
-                  Hộp Thư Đến Của Mail Hiện Tại ({filteredMessages.length} thư)
-                </h3>
-              </div>
-
-              <div className="relative w-full sm:w-64">
-                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                <input
-                  type="text"
-                  value={inboxSearch}
-                  onChange={(e) => setInboxSearch(e.target.value)}
-                  placeholder="Tìm thư theo tiêu đề, OTP, tên Web/App..."
-                  className={`w-full pl-8 pr-3 py-1.5 rounded-xl text-xs border focus:outline-none ${
-                    darkMode
-                      ? 'bg-[#090D16] border-slate-700 text-slate-100 placeholder-slate-500'
-                      : 'bg-white border-slate-200 text-slate-800 placeholder-slate-400'
-                  }`}
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 md:grid-cols-12 min-h-[420px]">
-              {/* Cột danh sách thư (5/12) */}
-              <div className="md:col-span-5 border-b md:border-b-0 md:border-r border-slate-200/70 dark:border-slate-800 divide-y divide-slate-200/60 dark:divide-slate-800/80 max-h-[460px] overflow-y-auto">
-                {filteredMessages.length === 0 ? (
-                  <div className="p-8 text-center">
-                    <Mail className="w-8 h-8 text-slate-400 mx-auto mb-2 opacity-60" />
-                    <p className="text-xs font-medium text-slate-400 mb-3">
-                      Chưa có email nào trong hộp thư này.
-                    </p>
                     <button
                       type="button"
                       onClick={() => setShowSimulateModal(true)}
-                      className="px-3 py-1.5 rounded-lg text-xs font-semibold bg-emerald-600 text-white hover:bg-emerald-500"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all"
                     >
-                      + Giả lập nhận Mail đăng ký Web/App
+                      <Send className="w-3.5 h-3.5" />
+                      <span>Test nhận thư</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => handleArchiveAccount(activeAccount)}
+                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-all ${
+                        darkMode
+                          ? 'border-slate-700 text-slate-400 hover:text-rose-400 hover:border-rose-500/40'
+                          : 'border-slate-200 text-slate-600 hover:text-rose-600 hover:border-rose-200'
+                      }`}
+                      title="Ẩn tạm để test khôi phục bằng Token/Link"
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                      <span className="hidden sm:inline">Ẩn để test</span>
                     </button>
                   </div>
-                ) : (
-                  filteredMessages.map((msg) => {
-                    const isSelected =
-                      selectedMessage && msg.id === selectedMessage.id;
-                    const serviceObj = resolveServiceApp(
-                      msg.serviceName || msg.senderName || msg.senderEmail
-                    );
+                </div>
 
-                    return (
-                      <div
-                        key={msg.id}
-                        onClick={() => handleSelectMessage(msg.id)}
-                        className={`p-3.5 cursor-pointer transition-all ${
-                          isSelected
-                            ? darkMode
-                              ? 'bg-slate-800/90'
-                              : 'bg-emerald-50/60'
-                            : darkMode
-                            ? 'hover:bg-slate-800/40'
-                            : 'hover:bg-slate-50'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-2 mb-1.5">
-                          <ServiceBadge
-                            service={serviceObj}
-                            darkMode={darkMode}
-                            size="sm"
-                          />
-                          <div className="flex items-center gap-1.5">
-                            {!msg.isRead && (
-                              <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                            )}
-                            <span className="text-[11px] text-slate-400">
-                              {msg.timestamp}
-                            </span>
-                          </div>
-                        </div>
-
-                        <div
-                          className={`text-xs sm:text-sm mb-1 line-clamp-2 ${
-                            !msg.isRead ? 'font-bold' : 'font-medium'
-                          }`}
-                        >
-                          {msg.subject}
-                        </div>
-
-                        <div className="flex items-center justify-between gap-2 mt-2">
-                          <span className="text-[11px] font-mono text-slate-400 truncate">
-                            {msg.senderEmail}
-                          </span>
-                          {msg.otp && (
-                            <span className="px-2 py-0.5 rounded-md font-mono text-[11px] font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 shrink-0">
-                              OTP: {msg.otp}
-                            </span>
-                          )}
-                        </div>
+                {/* Khung Địa chỉ Mail + Thông tin khôi phục */}
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+                  <div
+                    className={`lg:col-span-5 p-4 rounded-xl border flex items-center justify-between gap-3 ${
+                      darkMode
+                        ? 'bg-[#090D16] border-slate-800'
+                        : 'bg-slate-50 border-slate-200/80'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 mb-0.5">
+                        Địa chỉ Mail ảo đang xem
                       </div>
-                    );
-                  })
-                )}
-              </div>
-
-              {/* Cột đọc nội dung thư chi tiết (7/12) */}
-              <div className="md:col-span-7 p-5 flex flex-col justify-between">
-                {selectedMessage ? (
-                  <div>
-                    <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-200/70 dark:border-slate-800">
-                      <div>
-                        <div className="flex flex-wrap items-center gap-2 mb-2">
-                          <ServiceBadge
-                            service={resolveServiceApp(
-                              selectedMessage.serviceName ||
-                                selectedMessage.senderName
-                            )}
-                            darkMode={darkMode}
-                          />
-                          <span className="text-xs text-slate-400">
-                            • {selectedMessage.timestamp}
-                          </span>
-                        </div>
-                        <h4 className="font-bold text-base sm:text-lg leading-snug">
-                          {selectedMessage.subject}
-                        </h4>
-                        <div className="mt-1.5 text-xs text-slate-400 font-mono">
-                          Từ:{' '}
-                          <strong className="text-slate-600 dark:text-slate-200">
-                            {selectedMessage.senderName}
-                          </strong>{' '}
-                          &lt;{selectedMessage.senderEmail}&gt;
-                        </div>
-                        <div className="text-xs text-slate-400 font-mono">
-                          Đến:{' '}
-                          <span className="text-emerald-500">
-                            {activeAccount?.address}
-                          </span>
-                        </div>
+                      <div className="font-mono text-base sm:text-lg font-bold tracking-tight truncate select-all text-emerald-500">
+                        {activeAccount.address}
                       </div>
-
-                      <button
-                        type="button"
-                        onClick={() => handleDeleteMessage(selectedMessage.id)}
-                        className={`p-2 rounded-lg border transition-all ${
-                          darkMode
-                            ? 'border-slate-700 text-slate-400 hover:text-rose-400 hover:bg-slate-800'
-                            : 'border-slate-200 text-slate-500 hover:text-rose-600 hover:bg-rose-50'
-                        }`}
-                        title="Xóa email này"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
                     </div>
 
-                    {selectedMessage.otp && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        copyToClipboard(
+                          activeAccount.address,
+                          'main-email',
+                          'Đã sao chép: ' + activeAccount.address
+                        )
+                      }
+                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-semibold text-xs bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all shrink-0"
+                    >
+                      {copiedKey === 'main-email' ? (
+                        <>
+                          <Check className="w-4 h-4" />
+                          <span>Đã chép</span>
+                        </>
+                      ) : (
+                        <>
+                          <Copy className="w-4 h-4" />
+                          <span>Sao chép</span>
+                        </>
+                      )}
+                    </button>
+                  </div>
+
+                  {/* Khung Mã Token & Link Khôi Phục */}
+                  <div
+                    className={`lg:col-span-7 rounded-xl p-3.5 border flex flex-col justify-center ${
+                      darkMode
+                        ? 'bg-indigo-950/20 border-indigo-500/25'
+                        : 'bg-indigo-50/70 border-indigo-200/80'
+                    }`}
+                  >
+                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
                       <div
-                        className={`my-4 p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
+                        className={`sm:col-span-5 flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
                           darkMode
-                            ? 'bg-emerald-950/25 border-emerald-500/30'
-                            : 'bg-emerald-50/90 border-emerald-200'
+                            ? 'bg-slate-900/90 border-slate-800'
+                            : 'bg-white border-indigo-100'
                         }`}
                       >
-                        <div>
-                          <div className="text-[11px] uppercase font-semibold text-emerald-600 dark:text-emerald-400">
-                            Mã xác thực (OTP) tự động trích xuất
+                        <div className="min-w-0">
+                          <div className="text-[10px] uppercase text-slate-400 font-semibold flex items-center gap-1">
+                            <Lock className="w-3 h-3 text-indigo-500" />
+                            <span>Mã Token riêng</span>
                           </div>
-                          <div className="font-mono text-xl font-extrabold tracking-widest text-emerald-600 dark:text-emerald-400">
-                            {selectedMessage.otp}
+                          <div className="font-mono text-xs sm:text-sm font-bold text-indigo-500 truncate select-all">
+                            {activeAccount.token}
                           </div>
                         </div>
                         <button
                           type="button"
                           onClick={() =>
                             copyToClipboard(
-                              selectedMessage.otp,
-                              `otp-${selectedMessage.id}`,
-                              `Đã sao chép mã OTP: ${selectedMessage.otp}`
+                              activeAccount.token,
+                              'active-token',
+                              'Đã chép Mã Token: ' + activeAccount.token
                             )
                           }
-                          className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm"
+                          className={`p-1.5 rounded-lg border text-xs font-medium shrink-0 ${
+                            darkMode
+                              ? 'border-slate-700 hover:bg-slate-800 text-slate-300'
+                              : 'border-slate-200 hover:bg-slate-100 text-slate-700'
+                          }`}
+                          title="Sao chép mã Token"
                         >
-                          {copiedKey === `otp-${selectedMessage.id}` ? (
+                          {copiedKey === 'active-token' ? (
+                            <Check className="w-3.5 h-3.5 text-emerald-500" />
+                          ) : (
+                            <Copy className="w-3.5 h-3.5" />
+                          )}
+                        </button>
+                      </div>
+
+                      <div
+                        className={`sm:col-span-7 flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
+                          darkMode
+                            ? 'bg-slate-900/90 border-slate-800'
+                            : 'bg-white border-indigo-100'
+                        }`}
+                      >
+                        <div className="min-w-0">
+                          <div className="text-[10px] uppercase text-slate-400 font-semibold">
+                            Link khôi phục trực tiếp
+                          </div>
+                          <div className="font-mono text-xs truncate select-all opacity-85">
+                            {activeRecoveryLink}
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            copyToClipboard(
+                              activeRecoveryLink,
+                              'active-link',
+                              'Đã sao chép Link khôi phục trực tiếp!'
+                            )
+                          }
+                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold shrink-0 ${
+                            darkMode
+                              ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20'
+                              : 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
+                          }`}
+                        >
+                          {copiedKey === 'active-link' ? (
                             <>
-                              <Check className="w-4 h-4" />
-                              <span>Đã chép OTP</span>
+                              <Check className="w-3.5 h-3.5 text-emerald-500" />
+                              <span>Đã chép</span>
                             </>
                           ) : (
                             <>
-                              <Copy className="w-4 h-4" />
-                              <span>Sao chép OTP</span>
+                              <Link2 className="w-3.5 h-3.5" />
+                              <span>Chép Link</span>
                             </>
                           )}
                         </button>
                       </div>
-                    )}
-
-                    <div
-                      className={`mt-4 p-4 rounded-xl border font-sans text-sm leading-relaxed whitespace-pre-line ${
-                        darkMode
-                          ? 'bg-[#090D16] border-slate-800 text-slate-200'
-                          : 'bg-slate-50/70 border-slate-200/70 text-slate-800'
-                      }`}
-                    >
-                      {selectedMessage.body}
                     </div>
                   </div>
-                ) : (
-                  <div className="h-full flex flex-col items-center justify-center text-center py-16">
-                    <Mail className="w-10 h-10 text-slate-400 mb-2 opacity-50" />
-                    <p className="text-sm font-medium text-slate-400">
-                      Chọn một thư ở cột bên trái để đọc nội dung chi tiết
-                    </p>
-                  </div>
-                )}
+                </div>
 
-                <div className="mt-6 pt-3 border-t border-slate-200/60 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-                  <div className="flex items-center gap-1.5">
-                    <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                    <span>Xác thực SPF / DKIM hợp lệ • Tự động gắn nhãn Web/App</span>
+                {/* Danh sách Web / App đã sử dụng */}
+                <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <div className="flex items-center gap-1.5 text-xs font-semibold mr-1">
+                      <Layers className="w-4 h-4 text-emerald-500" />
+                      <span>Web / App đã dùng ({activeAccount.services.length}):</span>
+                    </div>
+                    {activeAccount.services.length === 0 ? (
+                      <span
+                        className={`text-xs italic ${
+                          darkMode ? 'text-slate-500' : 'text-slate-400'
+                        }`}
+                      >
+                        Sẽ tự hiển thị Icon hoặc Tên chữ khi có thư đến.
+                      </span>
+                    ) : (
+                      activeAccount.services.map((srv) => (
+                        <ServiceBadge
+                          key={srv.id}
+                          service={srv}
+                          darkMode={darkMode}
+                          onRemove={handleRemoveServiceFromActive}
+                        />
+                      ))
+                    )}
                   </div>
-                  {activeAccount && (
-                    <span className="font-mono">Token: {activeAccount.token}</span>
-                  )}
+
+                  <form
+                    onSubmit={handleAddServiceToActive}
+                    className="inline-flex items-center gap-1.5"
+                  >
+                    <input
+                      type="text"
+                      value={quickAppInput}
+                      onChange={(e) => setQuickAppInput(e.target.value)}
+                      placeholder="+ Gắn thêm Web/App..."
+                      className={`px-2.5 py-1 rounded-lg text-xs border focus:outline-none focus:ring-2 focus:ring-emerald-500/40 w-44 sm:w-52 ${
+                        darkMode
+                          ? 'bg-slate-900 border-slate-700 text-slate-200 placeholder-slate-500'
+                          : 'bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400'
+                      }`}
+                    />
+                    <button
+                      type="submit"
+                      className="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 transition-all"
+                    >
+                      Thêm
+                    </button>
+                  </form>
                 </div>
               </div>
-            </div>
-          </div>
+
+              {/* Hộp Thư Đến & Đọc Mail */}
+              <div>
+                <div className="px-5 py-3.5 border-b border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/40">
+                  <div className="flex items-center gap-2">
+                    <Inbox className="w-4 h-4 text-emerald-500" />
+                    <h3 className="font-bold text-xs sm:text-sm">
+                      Hộp Thư Đến ({filteredMessages.length} thư)
+                    </h3>
+                  </div>
+
+                  <div className="relative w-full sm:w-64">
+                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                    <input
+                      type="text"
+                      value={inboxSearch}
+                      onChange={(e) => setInboxSearch(e.target.value)}
+                      placeholder="Tìm thư theo tiêu đề, OTP, Web/App..."
+                      className={`w-full pl-8 pr-3 py-1.5 rounded-xl text-xs border focus:outline-none ${
+                        darkMode
+                          ? 'bg-[#090D16] border-slate-700 text-slate-100 placeholder-slate-500'
+                          : 'bg-white border-slate-200 text-slate-800 placeholder-slate-400'
+                      }`}
+                    />
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-12 min-h-[380px]">
+                  {/* Cột danh sách thư */}
+                  <div className="md:col-span-5 border-b md:border-b-0 md:border-r border-slate-200/70 dark:border-slate-800 divide-y divide-slate-200/60 dark:divide-slate-800/80 max-h-[440px] overflow-y-auto">
+                    {filteredMessages.length === 0 ? (
+                      <div className="p-8 text-center">
+                        <Mail className="w-8 h-8 text-slate-400 mx-auto mb-2 opacity-60" />
+                        <p className="text-xs font-medium text-slate-400 mb-2">
+                          Hộp thư đến đang trống. Hãy dùng{' '}
+                          <span className="font-mono text-emerald-500">
+                            {activeAccount.address}
+                          </span>{' '}
+                          để nhận thư thật hoặc bấm Làm mới thư.
+                        </p>
+                      </div>
+                    ) : (
+                      filteredMessages.map((msg) => {
+                        const isSelected =
+                          selectedMessage && msg.id === selectedMessage.id;
+                        const serviceObj = resolveServiceApp(
+                          msg.serviceName || msg.senderName || msg.senderEmail
+                        );
+
+                        return (
+                          <div
+                            key={msg.id}
+                            onClick={() => handleSelectMessage(msg.id)}
+                            className={`p-3.5 cursor-pointer transition-all ${
+                              isSelected
+                                ? darkMode
+                                  ? 'bg-slate-800/90'
+                                  : 'bg-emerald-50/60'
+                                : darkMode
+                                ? 'hover:bg-slate-800/40'
+                                : 'hover:bg-slate-50'
+                            }`}
+                          >
+                            <div className="flex items-center justify-between gap-2 mb-1.5">
+                              <ServiceBadge
+                                service={serviceObj}
+                                darkMode={darkMode}
+                                size="sm"
+                              />
+                              <div className="flex items-center gap-1.5">
+                                {!msg.isRead && (
+                                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                                )}
+                                <span className="text-[11px] text-slate-400">
+                                  {msg.timestamp}
+                                </span>
+                              </div>
+                            </div>
+
+                            <div
+                              className={`text-xs sm:text-sm mb-1 line-clamp-2 ${
+                                !msg.isRead ? 'font-bold' : 'font-medium'
+                              }`}
+                            >
+                              {msg.subject}
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2 mt-2">
+                              <span className="text-[11px] font-mono text-slate-400 truncate">
+                                {msg.senderEmail}
+                              </span>
+                              {msg.otp && (
+                                <span className="px-2 py-0.5 rounded-md font-mono text-[11px] font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 shrink-0">
+                                  OTP: {msg.otp}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })
+                    )}
+                  </div>
+
+                  {/* Cột đọc nội dung thư chi tiết */}
+                  <div className="md:col-span-7 p-5 flex flex-col justify-between">
+                    {selectedMessage ? (
+                      <div>
+                        <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-200/70 dark:border-slate-800">
+                          <div className="min-w-0">
+                            <div className="flex flex-wrap items-center gap-2 mb-2">
+                              <ServiceBadge
+                                service={resolveServiceApp(
+                                  selectedMessage.serviceName ||
+                                    selectedMessage.senderName
+                                )}
+                                darkMode={darkMode}
+                              />
+                              <span className="text-xs text-slate-400">
+                                • {selectedMessage.timestamp}
+                              </span>
+                            </div>
+                            <h4 className="font-bold text-base sm:text-lg leading-snug break-words">
+                              {selectedMessage.subject}
+                            </h4>
+                            <div className="mt-1.5 text-xs text-slate-400 font-mono break-all">
+                              Từ:{' '}
+                              <strong className="text-slate-600 dark:text-slate-200">
+                                {selectedMessage.senderName}
+                              </strong>{' '}
+                              &lt;{selectedMessage.senderEmail}&gt;
+                            </div>
+                            <div className="text-xs text-slate-400 font-mono break-all">
+                              Đến:{' '}
+                              <span className="text-emerald-500">
+                                {activeAccount.address}
+                              </span>
+                            </div>
+                          </div>
+
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteMessage(selectedMessage.id)}
+                            className={`p-2 rounded-lg border transition-all shrink-0 ${
+                              darkMode
+                                ? 'border-slate-700 text-slate-400 hover:text-rose-400 hover:bg-slate-800'
+                                : 'border-slate-200 text-slate-500 hover:text-rose-600 hover:bg-rose-50'
+                            }`}
+                            title="Ẩn thư này"
+                          >
+                            <Trash2 className="w-4 h-4" />
+                          </button>
+                        </div>
+
+                        {selectedMessage.otp && (
+                          <div
+                            className={`my-4 p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
+                              darkMode
+                                ? 'bg-emerald-950/25 border-emerald-500/30'
+                                : 'bg-emerald-50/90 border-emerald-200'
+                            }`}
+                          >
+                            <div>
+                              <div className="text-[11px] uppercase font-semibold text-emerald-600 dark:text-emerald-400">
+                                Mã xác thực (OTP) tự động trích xuất
+                              </div>
+                              <div className="font-mono text-xl font-extrabold tracking-widest text-emerald-600 dark:text-emerald-400">
+                                {selectedMessage.otp}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                copyToClipboard(
+                                  selectedMessage.otp,
+                                  'otp-' + selectedMessage.id,
+                                  'Đã sao chép mã OTP: ' + selectedMessage.otp
+                                )
+                              }
+                              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm shrink-0"
+                            >
+                              {copiedKey === 'otp-' + selectedMessage.id ? (
+                                <>
+                                  <Check className="w-4 h-4" />
+                                  <span>Đã chép</span>
+                                </>
+                              ) : (
+                                <>
+                                  <Copy className="w-4 h-4" />
+                                  <span>Chép OTP</span>
+                                </>
+                              )}
+                            </button>
+                          </div>
+                        )}
+
+                        <div
+                          className={`mt-4 p-4 rounded-xl border font-sans text-sm leading-relaxed whitespace-pre-wrap break-words max-h-[320px] overflow-y-auto ${
+                            darkMode
+                              ? 'bg-[#090D16] border-slate-800 text-slate-200'
+                              : 'bg-slate-50/70 border-slate-200/70 text-slate-800'
+                          }`}
+                        >
+                          {selectedMessage.body}
+                        </div>
+                      </div>
+                    ) : (
+                      <div className="h-full flex flex-col items-center justify-center text-center py-12">
+                        <Mail className="w-10 h-10 text-slate-400 mb-2 opacity-50" />
+                        <p className="text-sm font-medium text-slate-400">
+                          Chọn một thư ở cột bên trái để đọc nội dung chi tiết
+                        </p>
+                      </div>
+                    )}
+
+                    <div className="mt-6 pt-3 border-t border-slate-200/60 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
+                      <div className="flex items-center gap-1.5">
+                        <ShieldCheck className="w-4 h-4 text-emerald-500" />
+                        <span>Cloudflare Email Routing • Nhận diện Web/App tự động</span>
+                      </div>
+                      <span className="font-mono">Token: {activeAccount.token}</span>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </>
+          )}
         </section>
 
         {/* 3. DANH SÁCH MAIL ĐÃ TẠO (THU GỌN MẶC ĐỊNH - BẤM MŨI TÊN CHỈ XUỐNG ĐỂ XEM) */}
@@ -1764,7 +1955,6 @@ export default function App() {
               : 'bg-white border-slate-200/90'
           }`}
         >
-          {/* Thanh tiêu đề bấm để Mở rộng / Thu gọn */}
           <button
             type="button"
             onClick={() => setIsVaultOpen(!isVaultOpen)}
@@ -1777,7 +1967,7 @@ export default function App() {
                 3
               </span>
               <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-500 shrink-0">
-                <FolderClock className="w-4 h-4" />
+                <Clock className="w-4 h-4" />
               </div>
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2">
@@ -1791,7 +1981,7 @@ export default function App() {
                         : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
                     }`}
                   >
-                    {isVaultOpen ? 'Đang mở danh sách' : 'Đang thu gọn • Bấm để xem'}
+                    {isVaultOpen ? 'Đang mở' : 'Đang thu gọn • Bấm để xem'}
                   </span>
                 </div>
                 <p
@@ -1799,7 +1989,7 @@ export default function App() {
                     darkMode ? 'text-slate-400' : 'text-slate-500'
                   }`}
                 >
-                  Lưu trữ toàn bộ mail đã tạo kèm Icon/Tên Web-App và mã Token riêng để tái sử dụng bất cứ lúc nào
+                  Lưu trữ toàn bộ mail đã tạo kèm Icon/Tên Web-App & Token để tái sử dụng bất cứ lúc nào
                 </p>
               </div>
             </div>
@@ -1826,10 +2016,8 @@ export default function App() {
             </div>
           </button>
 
-          {/* Nội dung Danh sách Mail đã tạo khi mở rộng */}
           {isVaultOpen && (
             <div className="border-t border-slate-200/70 dark:border-slate-800">
-              {/* Thanh tìm kiếm & Bộ lọc theo Web/App */}
               <div className="p-4 border-b border-slate-200/60 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="relative flex-1 max-w-md">
                   <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
@@ -1883,23 +2071,12 @@ export default function App() {
                 </div>
               </div>
 
-              {/* Lưới hiển thị các Mail đã tạo */}
               <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 max-h-[500px] overflow-y-auto">
                 {filteredVaultAccounts.length === 0 ? (
                   <div className="col-span-full p-8 text-center">
                     <p className="text-xs text-slate-400 mb-2">
-                      Không tìm thấy địa chỉ mail nào khớp bộ lọc.
+                      Chưa có địa chỉ mail nào khớp bộ lọc.
                     </p>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setVaultSearch('');
-                        setVaultFilterService('ALL');
-                      }}
-                      className="text-xs font-semibold text-emerald-500 hover:underline"
-                    >
-                      Xóa bộ lọc tìm kiếm
-                    </button>
                   </div>
                 ) : (
                   filteredVaultAccounts.map((acc) => {
@@ -1911,7 +2088,7 @@ export default function App() {
                         key={acc.id}
                         onClick={() => {
                           setActiveAccountId(acc.id);
-                          showToast(`Đang xem hộp thư: ${acc.address}`);
+                          showToast('Đang mở hộp thư: ' + acc.address);
                         }}
                         className={`p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
                           isCurrent
@@ -1931,15 +2108,13 @@ export default function App() {
                                   {acc.address}
                                 </span>
                                 {unreadCount > 0 && (
-                                  <span className="px-1.5 py-0.2 rounded-full text-[10px] font-bold bg-emerald-500 text-white shrink-0">
+                                  <span className="px-1.5 rounded-full text-[10px] font-bold bg-emerald-500 text-white shrink-0">
                                     {unreadCount} mới
                                   </span>
                                 )}
                               </div>
                               <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-400 font-mono">
                                 <span>Token: {acc.token}</span>
-                                <span>•</span>
-                                <span>{acc.messages.length} thư</span>
                               </div>
                             </div>
 
@@ -1950,8 +2125,8 @@ export default function App() {
                                   e.stopPropagation();
                                   copyToClipboard(
                                     acc.address,
-                                    `vault-mail-${acc.id}`,
-                                    `Đã sao chép mail: ${acc.address}`
+                                    'vault-mail-' + acc.id,
+                                    'Đã sao chép mail: ' + acc.address
                                   );
                                 }}
                                 className={`p-1.5 rounded-lg border text-xs ${
@@ -1961,7 +2136,7 @@ export default function App() {
                                 }`}
                                 title="Sao chép địa chỉ mail"
                               >
-                                {copiedKey === `vault-mail-${acc.id}` ? (
+                                {copiedKey === 'vault-mail-' + acc.id ? (
                                   <Check className="w-3.5 h-3.5 text-emerald-500" />
                                 ) : (
                                   <Copy className="w-3.5 h-3.5" />
@@ -1973,8 +2148,8 @@ export default function App() {
                                   e.stopPropagation();
                                   copyToClipboard(
                                     buildRecoveryLink(acc.address, acc.token),
-                                    `vault-link-${acc.id}`,
-                                    `Đã chép Link khôi phục của ${acc.address}`
+                                    'vault-link-' + acc.id,
+                                    'Đã chép Link khôi phục của ' + acc.address
                                   );
                                 }}
                                 className={`p-1.5 rounded-lg border text-xs ${
@@ -1982,9 +2157,9 @@ export default function App() {
                                     ? 'border-slate-700 hover:bg-slate-800 text-indigo-400'
                                     : 'border-slate-200 hover:bg-slate-100 text-indigo-600'
                                 }`}
-                                title="Sao chép Link khôi phục của mail này"
+                                title="Sao chép Link khôi phục"
                               >
-                                {copiedKey === `vault-link-${acc.id}` ? (
+                                {copiedKey === 'vault-link-' + acc.id ? (
                                   <Check className="w-3.5 h-3.5 text-emerald-500" />
                                 ) : (
                                   <Link2 className="w-3.5 h-3.5" />
@@ -1996,7 +2171,7 @@ export default function App() {
                           <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
                             {acc.services.length === 0 ? (
                               <span className="text-[11px] text-slate-400 italic">
-                                Chưa gắn Web/App
+                                Chưa có Web/App
                               </span>
                             ) : (
                               acc.services.map((srv) => (
@@ -2027,7 +2202,7 @@ export default function App() {
         </section>
       </main>
 
-      {}
+      {/* Modal Khôi Phục Bằng Mã Token Hoặc Link */}
       {showRecoverModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div
@@ -2047,7 +2222,7 @@ export default function App() {
                     Khôi Phục Mail Qua Link Hoặc Mã Token
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Mỗi mail đã tạo đều có mã Token và Link riêng để khôi phục bất kỳ lúc nào
+                    Truy vấn trực tiếp dữ liệu trên Cloudflare D1
                   </p>
                 </div>
               </div>
@@ -2063,13 +2238,13 @@ export default function App() {
             <form onSubmit={handleRecoverEmail} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-semibold mb-1.5">
-                  Nhập Mã Token riêng (VD: VM-7K9P-4X2M-9Q8L) hoặc dán Link khôi phục:
+                  Nhập Mã Token (VD: VM-...) hoặc dán Link khôi phục hoặc địa chỉ Mail:
                 </label>
                 <input
                   type="text"
                   value={recoverInput}
                   onChange={(e) => setRecoverInput(e.target.value)}
-                  placeholder="Dán mã Token (VM-...) hoặc https://vmail.id.vn/recover?..."
+                  placeholder="Dán mã Token (VM-...) hoặc Link khôi phục..."
                   className={`w-full px-3.5 py-2.5 rounded-xl font-mono text-xs sm:text-sm border focus:outline-none focus:ring-2 focus:ring-indigo-500/40 ${
                     darkMode
                       ? 'bg-[#090D16] border-slate-700 text-slate-100'
@@ -2090,49 +2265,50 @@ export default function App() {
                 </div>
               )}
 
-              {/* Quick List of Archived / All Tokens for Easy Testing */}
-              <div
-                className={`p-3.5 rounded-xl border ${
-                  darkMode
-                    ? 'bg-[#090D16] border-slate-800'
-                    : 'bg-slate-50 border-slate-200/80'
-                }`}
-              >
-                <div className="text-[11px] font-semibold uppercase text-slate-400 mb-2">
-                  Danh sách Token & Mail trong hệ thống (Bấm để điền nhanh):
-                </div>
-                <div className="space-y-1.5 max-h-40 overflow-y-auto">
-                  {accounts.map((acc) => (
-                    <div
-                      key={acc.id}
-                      onClick={() => setRecoverInput(acc.token)}
-                      className={`p-2 rounded-lg border text-xs flex items-center justify-between cursor-pointer transition-all ${
-                        darkMode
-                          ? 'border-slate-800 hover:bg-slate-800'
-                          : 'border-slate-200 bg-white hover:bg-indigo-50/50'
-                      }`}
-                    >
-                      <div className="truncate">
-                        <span className="font-mono font-bold text-indigo-500 mr-2">
-                          {acc.token}
-                        </span>
-                        <span className="font-mono text-slate-500">
-                          ({acc.address})
-                        </span>
-                      </div>
-                      <span
-                        className={`text-[10px] px-2 py-0.5 rounded-full font-semibold ${
-                          acc.isArchived
-                            ? 'bg-amber-500/20 text-amber-500'
-                            : 'bg-emerald-500/15 text-emerald-500'
+              {accounts.length > 0 && (
+                <div
+                  className={`p-3.5 rounded-xl border ${
+                    darkMode
+                      ? 'bg-[#090D16] border-slate-800'
+                      : 'bg-slate-50 border-slate-200/80'
+                  }`}
+                >
+                  <div className="text-[11px] font-semibold uppercase text-slate-400 mb-2">
+                    Bấm để điền nhanh Token đã lưu:
+                  </div>
+                  <div className="space-y-1.5 max-h-36 overflow-y-auto">
+                    {accounts.map((acc) => (
+                      <div
+                        key={acc.id}
+                        onClick={() => setRecoverInput(acc.token)}
+                        className={`p-2 rounded-lg border text-xs flex items-center justify-between cursor-pointer transition-all ${
+                          darkMode
+                            ? 'border-slate-800 hover:bg-slate-800'
+                            : 'border-slate-200 bg-white hover:bg-indigo-50/50'
                         }`}
                       >
-                        {acc.isArchived ? 'Đang ẩn (Cần khôi phục)' : 'Đang hoạt động'}
-                      </span>
-                    </div>
-                  ))}
+                        <div className="truncate">
+                          <span className="font-mono font-bold text-indigo-500 mr-2">
+                            {acc.token}
+                          </span>
+                          <span className="font-mono text-slate-500">
+                            ({acc.address})
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[10px] px-2 py-0.5 rounded-full font-semibold shrink-0 ${
+                            acc.isArchived
+                              ? 'bg-amber-500/20 text-amber-500'
+                              : 'bg-emerald-500/15 text-emerald-500'
+                          }`}
+                        >
+                          {acc.isArchived ? 'Đang ẩn' : 'Hoạt động'}
+                        </span>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
+              )}
 
               <div className="flex items-center justify-end gap-2 pt-2">
                 <button
@@ -2144,9 +2320,10 @@ export default function App() {
                 </button>
                 <button
                   type="submit"
-                  className="px-5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm"
+                  disabled={isRecovering}
+                  className="px-5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm disabled:opacity-60"
                 >
-                  Khôi Phục Hộp Thư Ngay
+                  {isRecovering ? 'Đang khôi phục...' : 'Khôi Phục Hộp Thư Ngay'}
                 </button>
               </div>
             </form>
@@ -2154,8 +2331,8 @@ export default function App() {
         </div>
       )}
 
-      {}
-      {showSimulateModal && (
+      {/* Modal Test Nhận Thư Nhanh */}
+      {showSimulateModal && activeAccount && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div
             className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl ${
@@ -2171,10 +2348,10 @@ export default function App() {
                 </div>
                 <div>
                   <h3 className="font-bold text-base">
-                    Giả Lập Nhận Email Đăng Ký Từ Web / App
+                    Thử Nghiệm Hiển Thị Email & Icon Web/App
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Kiểm tra tính năng đọc mail & tự động hiển thị Icon hoặc Tên chữ của Web/App
+                    Test nhanh giao diện trước khi gửi email thật từ Gmail
                   </p>
                 </div>
               </div>
@@ -2190,7 +2367,7 @@ export default function App() {
             <form onSubmit={handleSimulateIncomingEmail} className="mt-4 space-y-4">
               <div>
                 <label className="block text-xs font-semibold mb-1.5">
-                  Chọn Web/App gửi thư (Thử cả App có Icon và Web tự nhập chưa có Icon):
+                  Chọn Web/App gửi thư:
                 </label>
                 <select
                   value={simServiceName}
@@ -2201,25 +2378,21 @@ export default function App() {
                       : 'bg-slate-50 border-slate-300 text-slate-900'
                   }`}
                 >
-                  <optgroup label="Ứng dụng phổ biến (Sẽ hiển thị Icon thương hiệu)">
-                    <option value="ChatGPT">ChatGPT / OpenAI (Có Icon)</option>
-                    <option value="Facebook">Facebook (Có Icon)</option>
-                    <option value="Google">Google (Có Icon)</option>
-                    <option value="GitHub">GitHub (Có Icon)</option>
-                    <option value="Shopee">Shopee (Có Icon)</option>
-                    <option value="Netflix">Netflix (Có Icon)</option>
-                    <option value="Discord">Discord (Có Icon)</option>
-                    <option value="Canva">Canva (Có Icon)</option>
-                    <option value="Spotify">Spotify (Có Icon)</option>
-                    <option value="TikTok">TikTok (Có Icon)</option>
-                    <option value="Telegram">Telegram (Có Icon)</option>
+                  <optgroup label="Ứng dụng có Icon thương hiệu">
+                    <option value="ChatGPT">ChatGPT / OpenAI</option>
+                    <option value="Facebook">Facebook</option>
+                    <option value="Google">Google</option>
+                    <option value="GitHub">GitHub</option>
+                    <option value="Shopee">Shopee</option>
+                    <option value="Netflix">Netflix</option>
+                    <option value="Discord">Discord</option>
+                    <option value="Canva">Canva</option>
+                    <option value="Spotify">Spotify</option>
+                    <option value="TikTok">TikTok</option>
+                    <option value="Telegram">Telegram</option>
                   </optgroup>
-                  <optgroup label="Web / App khác (Chưa có Icon -> Sẽ hiển thị chữ tên Web/App)">
-                    <option value="CUSTOM">
-                      + Tự nhập tên Web / App bất kỳ (Hiển thị chữ)...
-                    </option>
-                    <option value="Zalo Cloud">Zalo Cloud (Hiển thị chữ)</option>
-                    <option value="Haravan Web">Haravan Web (Hiển thị chữ)</option>
+                  <optgroup label="Web / App chưa có Icon (Hiển thị chữ)">
+                    <option value="CUSTOM">+ Tự nhập tên Web / App bất kỳ...</option>
                   </optgroup>
                 </select>
               </div>
@@ -2227,13 +2400,13 @@ export default function App() {
               {simServiceName === 'CUSTOM' && (
                 <div>
                   <label className="block text-xs font-semibold mb-1.5">
-                    Nhập tên Website hoặc App của bạn (Sẽ hiển thị bằng chữ nếu không có icon):
+                    Nhập tên Website hoặc App:
                   </label>
                   <input
                     type="text"
                     value={simCustomService}
                     onChange={(e) => setSimCustomService(e.target.value)}
-                    placeholder="VD: Sapo POS, VNG Cloud, Học Viện AI..."
+                    placeholder="VD: Sapo POS, FPT Cloud..."
                     className={`w-full px-3.5 py-2 rounded-xl text-xs sm:text-sm border focus:outline-none ${
                       darkMode
                         ? 'bg-[#090D16] border-slate-700 text-slate-100'
@@ -2252,7 +2425,7 @@ export default function App() {
                     type="text"
                     value={simSubject}
                     onChange={(e) => setSimSubject(e.target.value)}
-                    placeholder="Để trống để tạo tiêu đề tự động..."
+                    placeholder="Để trống để tự tạo..."
                     className={`w-full px-3 py-2 rounded-xl text-xs border focus:outline-none ${
                       darkMode
                         ? 'bg-[#090D16] border-slate-700 text-slate-100'
@@ -2262,7 +2435,7 @@ export default function App() {
                 </div>
                 <div>
                   <label className="block text-xs font-semibold mb-1.5">
-                    Mã OTP đính kèm:
+                    Mã OTP:
                   </label>
                   <input
                     type="text"
@@ -2289,7 +2462,7 @@ export default function App() {
                   type="submit"
                   className="px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm"
                 >
-                  Gửi Thư Vào {activeAccount?.address}
+                  Gửi Thử Vào {activeAccount.address}
                 </button>
               </div>
             </form>
