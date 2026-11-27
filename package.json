@@ -11,8 +11,8 @@
   },
   "dependencies": {
     "react": "^19.3.1",
-    "react-dom": "^19.3.1"
-    "lucide-react": "^0.400.0"
+    "react-dom": "^19.3.1",
+    "lucide-react": "latest"
   },
   "devDependencies": {
     "@types/react": "^19.3.0",
