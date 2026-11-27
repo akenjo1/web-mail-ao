@@ -1,4 +1,3 @@
-```react
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import {
   Mail,
@@ -2472,4 +2471,3 @@ export default function App() {
     </div>
   );
 }
-```
