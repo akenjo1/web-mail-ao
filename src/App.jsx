@@ -25,6 +25,11 @@ import {
   Sun,
   Wifi,
   WifiOff,
+  Image as ImageIcon,
+  FileText,
+  Maximize2,
+  Minimize2,
+  Filter,
 } from 'lucide-react';
 
 // Kết nối trực tiếp tới Cloudflare Worker API thật của bạn
@@ -41,14 +46,55 @@ const DEFAULT_DOMAINS = [
 
 // Cơ sở dữ liệu nhận diện thương hiệu (Web/App) có Icon SVG riêng
 const KNOWN_APPS_DB = {
+  capcut: {
+    id: 'capcut',
+    name: 'CapCut',
+    keywords: ['capcut', 'capcut.com', 'capcut.net', 'viamaker'],
+    color: '#111827',
+    bgLight: '#F1F5F9',
+    bgDark: 'rgba(255, 255, 255, 0.14)',
+    renderIcon: (size = 15) => (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round">
+        <path d="M4 7.5L16.5 14.5a2 2 0 0 1 0 3.5L8 22" />
+        <path d="M4 16.5L16.5 9.5a2 2 0 0 0 0-3.5L8 2" />
+        <path d="M19 6.5L12 12l7 5.5" />
+      </svg>
+    ),
+  },
+  opera: {
+    id: 'opera',
+    name: 'Opera',
+    keywords: ['opera', 'opera.com', 'operasoftware', 'opera gx', 'opera one'],
+    color: '#FF1B2D',
+    bgLight: '#FFE9EC',
+    bgDark: 'rgba(255, 27, 45, 0.2)',
+    renderIcon: (size = 15) => (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 1C5.925 1 1 5.925 1 12s4.925 11 11 11 11-4.925 11-11S18.075 1 12 1zm0 18.2c-2.95 0-5.1-3.15-5.1-7.2S9.05 4.8 12 4.8s5.1 3.15 5.1 7.2-2.15 7.2-5.1 7.2z" />
+      </svg>
+    ),
+  },
+  spotify: {
+    id: 'spotify',
+    name: 'Spotify',
+    keywords: ['spotify', 'spotify.com'],
+    color: '#1DB954',
+    bgLight: '#E8F8EE',
+    bgDark: 'rgba(29, 185, 84, 0.2)',
+    renderIcon: (size = 15) => (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z" />
+      </svg>
+    ),
+  },
   facebook: {
     id: 'facebook',
     name: 'Facebook',
-    domain: 'facebook.com',
+    keywords: ['facebook', 'facebookmail', 'fb.com', 'meta.com'],
     color: '#1877F2',
     bgLight: '#E7F3FF',
-    bgDark: 'rgba(24, 119, 242, 0.18)',
-    renderIcon: (size = 16) => (
+    bgDark: 'rgba(24, 119, 242, 0.2)',
+    renderIcon: (size = 15) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
         <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
       </svg>
@@ -57,51 +103,64 @@ const KNOWN_APPS_DB = {
   google: {
     id: 'google',
     name: 'Google',
-    domain: 'google.com',
+    keywords: ['google', 'gmail.com', 'accounts.google', 'youtube'],
     color: '#EA4335',
     bgLight: '#FDEDED',
-    bgDark: 'rgba(234, 67, 53, 0.18)',
-    renderIcon: (size = 16) => (
+    bgDark: 'rgba(234, 67, 53, 0.2)',
+    renderIcon: (size = 15) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
         <path d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z" />
       </svg>
     ),
   },
-  github: {
-    id: 'github',
-    name: 'GitHub',
-    domain: 'github.com',
-    color: '#24292F',
-    bgLight: '#F0F2F5',
-    bgDark: 'rgba(255, 255, 255, 0.14)',
-    renderIcon: (size = 16) => (
+  tiktok: {
+    id: 'tiktok',
+    name: 'TikTok',
+    keywords: ['tiktok', 'tiktok.com'],
+    color: '#FE2C55',
+    bgLight: '#FFEAEE',
+    bgDark: 'rgba(254, 44, 85, 0.2)',
+    renderIcon: (size = 15) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
+        <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z" />
       </svg>
     ),
   },
   openai: {
     id: 'openai',
     name: 'ChatGPT',
-    domain: 'openai.com',
+    keywords: ['openai', 'chatgpt'],
     color: '#10A37F',
     bgLight: '#E6F7F2',
-    bgDark: 'rgba(16, 163, 127, 0.18)',
-    renderIcon: (size = 16) => (
+    bgDark: 'rgba(16, 163, 127, 0.2)',
+    renderIcon: (size = 15) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
         <path d="M12 2a4.5 4.5 0 0 0-3.89 2.25L4.22 11a4.5 4.5 0 0 0 0 4.5l3.89 6.75a4.5 4.5 0 0 0 7.78 0l3.89-6.75a4.5 4.5 0 0 0 0-4.5L15.89 4.25A4.5 4.5 0 0 0 12 2Z" />
         <circle cx="12" cy="12" r="3" />
       </svg>
     ),
   },
+  github: {
+    id: 'github',
+    name: 'GitHub',
+    keywords: ['github', 'github.com'],
+    color: '#24292F',
+    bgLight: '#F0F2F5',
+    bgDark: 'rgba(255, 255, 255, 0.14)',
+    renderIcon: (size = 15) => (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M12 0C5.37 0 0 5.37 0 12c0 5.31 3.435 9.795 8.205 11.385.6.105.825-.255.825-.57 0-.285-.015-1.23-.015-2.235-3.015.555-3.795-.735-4.035-1.41-.135-.345-.72-1.41-1.23-1.695-.42-.225-1.02-.78-.015-.795.945-.015 1.62.87 1.845 1.23 1.08 1.815 2.805 1.305 3.495.99.105-.78.42-1.305.765-1.605-2.67-.3-5.46-1.335-5.46-5.925 0-1.305.465-2.385 1.23-3.225-.12-.3-.54-1.53.12-3.18 0 0 1.005-.315 3.3 1.23.96-.27 1.98-.405 3-.405s2.04.135 3 .405c2.295-1.56 3.3-1.23 3.3-1.23.66 1.65.24 2.88.12 3.18.765.84 1.23 1.905 1.23 3.225 0 4.605-2.805 5.625-5.475 5.925.435.375.81 1.095.81 2.22 0 1.605-.015 2.895-.015 3.3 0 .315.225.69.825.57A12.02 12.02 0 0024 12c0-6.63-5.37-12-12-12z" />
+      </svg>
+    ),
+  },
   netflix: {
     id: 'netflix',
     name: 'Netflix',
-    domain: 'netflix.com',
+    keywords: ['netflix', 'netflix.com'],
     color: '#E50914',
     bgLight: '#FDE8E9',
-    bgDark: 'rgba(229, 9, 20, 0.18)',
-    renderIcon: (size = 16) => (
+    bgDark: 'rgba(229, 9, 20, 0.2)',
+    renderIcon: (size = 15) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
         <path d="M5.398 0v.006c3.028 8.556 5.37 15.175 8.348 23.596 2.344.058 4.85.398 4.854.398-2.8-7.924-5.923-16.747-8.487-24zm8.489 0v9.63L18.6 22.951c-.043-7.86-.004-15.913.002-22.95zM5.398 1.05V24c1.873-.225 2.81-.312 4.715-.398v-9.22z" />
       </svg>
@@ -110,11 +169,11 @@ const KNOWN_APPS_DB = {
   shopee: {
     id: 'shopee',
     name: 'Shopee',
-    domain: 'shopee.vn',
+    keywords: ['shopee', 'shopee.vn'],
     color: '#EE4D2D',
     bgLight: '#FEECE8',
-    bgDark: 'rgba(238, 77, 45, 0.18)',
-    renderIcon: (size = 16) => (
+    bgDark: 'rgba(238, 77, 45, 0.2)',
+    renderIcon: (size = 15) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
         <path d="M6 7h12l-1 13H7L6 7z" />
         <path d="M9 7V5a3 3 0 0 1 6 0v2" />
@@ -125,11 +184,11 @@ const KNOWN_APPS_DB = {
   discord: {
     id: 'discord',
     name: 'Discord',
-    domain: 'discord.com',
+    keywords: ['discord', 'discord.com'],
     color: '#5865F2',
     bgLight: '#EEF0FE',
-    bgDark: 'rgba(88, 101, 242, 0.18)',
-    renderIcon: (size = 16) => (
+    bgDark: 'rgba(88, 101, 242, 0.2)',
+    renderIcon: (size = 15) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
         <path d="M20.317 4.37a19.791 19.791 0 0 0-4.885-1.515.074.074 0 0 0-.079.037c-.21.375-.444.864-.608 1.25a18.27 18.27 0 0 0-5.487 0 12.64 12.64 0 0 0-.617-1.25.077.077 0 0 0-.079-.037A19.736 19.736 0 0 0 3.677 4.37a.07.07 0 0 0-.032.027C.533 9.046-.32 13.58.099 18.057a.082.082 0 0 0 .031.057 19.9 19.9 0 0 0 5.993 3.03.078.078 0 0 0 .084-.028c.462-.63.874-1.295 1.226-1.994a.076.076 0 0 0-.041-.106 13.107 13.107 0 0 1-1.872-.892.077.077 0 0 1-.008-.128 10.2 10.2 0 0 0 .372-.292.074.074 0 0 1 .077-.01c3.928 1.793 8.18 1.793 12.062 0a.074.074 0 0 1 .078.01c.12.098.246.198.373.292a.077.077 0 0 1-.006.127 12.299 12.299 0 0 1-1.873.892.077.077 0 0 0-.041.107c.36.698.772 1.362 1.225 1.993a.076.076 0 0 0 .084.028 19.839 19.839 0 0 0 6.002-3.03.077.077 0 0 0 .032-.054c.5-5.177-.838-9.674-3.549-13.66a.061.061 0 0 0-.031-.03zM8.02 15.33c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.956-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.956 2.418-2.157 2.418zm7.975 0c-1.183 0-2.157-1.085-2.157-2.419 0-1.333.955-2.419 2.157-2.419 1.21 0 2.176 1.096 2.157 2.42 0 1.333-.946 2.418-2.157 2.418z" />
       </svg>
@@ -138,59 +197,452 @@ const KNOWN_APPS_DB = {
   canva: {
     id: 'canva',
     name: 'Canva',
-    domain: 'canva.com',
+    keywords: ['canva', 'canva.com'],
     color: '#00C4CC',
     bgLight: '#E5F9FA',
-    bgDark: 'rgba(0, 196, 204, 0.18)',
-    renderIcon: (size = 16) => (
+    bgDark: 'rgba(0, 196, 204, 0.2)',
+    renderIcon: (size = 15) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
         <circle cx="12" cy="12" r="9" />
         <path d="M14.5 9.5a3.5 3.5 0 1 0 0 5" />
       </svg>
     ),
   },
-  spotify: {
-    id: 'spotify',
-    name: 'Spotify',
-    domain: 'spotify.com',
-    color: '#1DB954',
-    bgLight: '#E8F8EE',
-    bgDark: 'rgba(29, 185, 84, 0.18)',
-    renderIcon: (size = 16) => (
-      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12 0C5.4 0 0 5.4 0 12s5.4 12 12 12 12-5.4 12-12S18.66 0 12 0zm5.521 17.34c-.24.359-.66.48-1.021.24-2.82-1.74-6.36-2.101-10.561-1.141-.418.122-.779-.179-.899-.539-.12-.421.18-.78.54-.9 4.56-1.021 8.52-.6 11.64 1.32.42.18.479.659.301 1.02zm1.44-3.3c-.301.42-.841.6-1.262.3-3.239-1.98-8.159-2.58-11.939-1.38-.479.12-1.02-.12-1.14-.6-.12-.48.12-1.021.6-1.141C9.6 9.9 15 10.561 18.72 12.84c.361.181.54.78.241 1.2zm.12-3.36C15.24 8.4 8.82 8.16 5.16 9.301c-.6.179-1.2-.181-1.38-.721-.18-.601.18-1.2.72-1.381 4.26-1.26 11.28-1.02 15.721 1.621.539.3.719 1.02.419 1.56-.299.421-1.02.599-1.559.3z" />
-      </svg>
-    ),
-  },
   telegram: {
     id: 'telegram',
     name: 'Telegram',
-    domain: 'telegram.org',
+    keywords: ['telegram', 'telegram.org'],
     color: '#26A5E4',
     bgLight: '#E8F6FC',
-    bgDark: 'rgba(38, 165, 228, 0.18)',
-    renderIcon: (size = 16) => (
+    bgDark: 'rgba(38, 165, 228, 0.2)',
+    renderIcon: (size = 15) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
         <path d="M11.944 0A12 12 0 0 0 0 12a12 12 0 0 0 12 12 12 12 0 0 0 12-12A12 12 0 0 0 12 0a12 12 0 0 0-.056 0zm4.962 7.224c.1-.002.321.023.465.14a.506.506 0 0 1 .171.325c.016.093.036.306.02.472-.18 1.898-.962 6.502-1.36 8.627-.168.9-.499 1.201-.82 1.23-.696.065-1.225-.46-1.9-.902-1.056-.693-1.653-1.124-2.678-1.8-1.185-.78-.417-1.21.258-1.91.177-.184 3.247-2.977 3.307-3.23.007-.032.014-.15-.056-.212s-.174-.041-.249-.024c-.106.024-1.793 1.14-5.061 3.345-.48.33-.913.49-1.302.48-.428-.008-1.252-.241-1.865-.44-.752-.245-1.349-.374-1.297-.789.027-.216.325-.437.893-.663 3.498-1.524 5.83-2.529 6.998-3.014 3.332-1.386 4.025-1.627 4.476-1.635z" />
       </svg>
     ),
   },
-  tiktok: {
-    id: 'tiktok',
-    name: 'TikTok',
-    domain: 'tiktok.com',
-    color: '#FE2C55',
-    bgLight: '#FFEAEE',
-    bgDark: 'rgba(254, 44, 85, 0.18)',
-    renderIcon: (size = 16) => (
+  instagram: {
+    id: 'instagram',
+    name: 'Instagram',
+    keywords: ['instagram', 'instagram.com'],
+    color: '#E4405F',
+    bgLight: '#FCE9ED',
+    bgDark: 'rgba(228, 64, 95, 0.2)',
+    renderIcon: (size = 15) => (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+        <rect x="2.5" y="2.5" width="19" height="19" rx="5" />
+        <circle cx="12" cy="12" r="4" />
+        <circle cx="17.5" cy="6.5" r="1" fill="currentColor" />
+      </svg>
+    ),
+  },
+  apple: {
+    id: 'apple',
+    name: 'Apple',
+    keywords: ['apple.com', 'icloud.com', 'apple id', 'app store'],
+    color: '#334155',
+    bgLight: '#F1F5F9',
+    bgDark: 'rgba(255, 255, 255, 0.14)',
+    renderIcon: (size = 15) => (
       <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
-        <path d="M12.525.02c1.31-.02 2.61-.01 3.91-.02.08 1.53.63 3.09 1.75 4.17 1.12 1.11 2.7 1.62 4.24 1.79v4.03c-1.44-.05-2.89-.35-4.2-.97-.57-.26-1.1-.59-1.62-.93-.01 2.92.01 5.84-.02 8.75-.08 1.4-.54 2.79-1.35 3.94-1.31 1.92-3.58 3.17-5.91 3.21-1.43.08-2.86-.31-4.08-1.03-2.02-1.19-3.44-3.37-3.65-5.71-.02-.5-.03-1-.01-1.49.18-1.9 1.12-3.72 2.58-4.96 1.66-1.44 3.98-2.13 6.15-1.72.02 1.48-.04 2.96-.04 4.44-.99-.32-2.15-.23-3.02.37-.63.41-1.11 1.04-1.36 1.75-.21.51-.15 1.07-.14 1.61.24 1.64 1.82 3.02 3.5 2.87 1.12-.01 2.19-.66 2.77-1.61.19-.33.4-.67.41-1.06.1-1.79.06-3.57.07-5.36.01-4.03-.01-8.05.02-12.07z" />
+        <path d="M18.71 19.5c-.83 1.24-1.71 2.45-3.05 2.47-1.34.03-1.77-.79-3.29-.79-1.53 0-2 .77-3.27.82-1.31.05-2.3-1.32-3.14-2.53C4.25 17 2.94 12.45 4.7 9.39c.87-1.52 2.43-2.48 4.12-2.51 1.28-.02 2.5.87 3.29.87.78 0 2.26-1.07 3.81-.91.65.03 2.47.26 3.64 1.98-.09.06-2.17 1.28-2.15 3.81.03 3.02 2.65 4.03 2.68 4.04-.03.07-.42 1.44-1.38 2.83M15.97 6.33c.64-.78 1.08-1.86.96-2.94-.93.04-2.06.62-2.72 1.4-.58.68-1.1 1.78-.96 2.84 1.04.08 2.08-.52 2.72-1.3z" />
+      </svg>
+    ),
+  },
+  microsoft: {
+    id: 'microsoft',
+    name: 'Microsoft',
+    keywords: ['microsoft', 'outlook.com', 'live.com', 'xbox'],
+    color: '#00A4EF',
+    bgLight: '#E6F5FD',
+    bgDark: 'rgba(0, 164, 239, 0.2)',
+    renderIcon: (size = 15) => (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M1 1h10.5v10.5H1V1zm11.5 0H23v10.5H12.5V1zM1 12.5h10.5V23H1V12.5zm11.5 0H23V23H12.5V12.5z" />
+      </svg>
+    ),
+  },
+  twitter: {
+    id: 'twitter',
+    name: 'X (Twitter)',
+    keywords: ['twitter', 'x.com'],
+    color: '#0F172A',
+    bgLight: '#F1F5F9',
+    bgDark: 'rgba(255, 255, 255, 0.14)',
+    renderIcon: (size = 15) => (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M18.244 2.25h3.308l-7.227 8.26 8.502 11.24H16.17l-5.214-6.817L4.99 21.75H1.68l7.73-8.835L1.254 2.25H8.08l4.713 6.231zm-1.161 17.52h1.833L7.084 4.126H5.117z" />
+      </svg>
+    ),
+  },
+  adobe: {
+    id: 'adobe',
+    name: 'Adobe',
+    keywords: ['adobe', 'adobe.com'],
+    color: '#FF0000',
+    bgLight: '#FDE8E8',
+    bgDark: 'rgba(255, 0, 0, 0.2)',
+    renderIcon: (size = 15) => (
+      <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor">
+        <path d="M13.966 22.624l-1.69-4.281H8.122l3.892-9.144 5.662 13.425h-3.71zm-3.932-19.248L2 22.624h4.244L12.41 7.64l-2.376-4.264zm11.966 0h-7.01l7.01 16.58V3.376z" />
       </svg>
     ),
   },
 };
 
-// Hàm nhận diện Web/App: có icon thì hiện icon, chưa có icon thì hiện chữ
+const GENERIC_SUBDOMAINS = new Set([
+  'mail', 'email', 'mails', 'mailer', 'mg', 'e', 'm', 'em', 's', 'b', 'n',
+  'info', 'news', 'notify', 'notification', 'notifications', 'noreply', 'no-reply',
+  'account', 'accounts', 'auth', 'id', 'security', 'support', 'help', 'service',
+  'send', 'sender', 'bounce', 'post', 'smtp', 'mx', 'tm', 'sg', 'updates', 'update',
+  'marketing', 'promo', 'hello', 'team', 'app', 'www', 'web', 'my', 'transactional',
+  'comms', 'message', 'messages', 'alert', 'alerts', 'verify', 'verification',
+]);
+
+// ============================================================
+// BỘ GIẢI MÃ MIME / QUOTED-PRINTABLE / BASE64 / HÌNH ẢNH CID
+// ============================================================
+
+function decodeBytesWithCharset(bytes, charset = 'utf-8') {
+  try {
+    return new TextDecoder(charset || 'utf-8').decode(bytes);
+  } catch (e) {
+    try {
+      return new TextDecoder('utf-8').decode(bytes);
+    } catch (e2) {
+      return String.fromCharCode(...bytes);
+    }
+  }
+}
+
+function decodeQuotedPrintable(input = '', charset = 'utf-8') {
+  const unfolded = String(input).replace(/=\r?\n/g, '');
+  const bytes = [];
+  for (let i = 0; i < unfolded.length; i++) {
+    if (
+      unfolded[i] === '=' &&
+      i + 2 < unfolded.length &&
+      /^[0-9A-Fa-f]{2}$/.test(unfolded.slice(i + 1, i + 3))
+    ) {
+      bytes.push(parseInt(unfolded.slice(i + 1, i + 3), 16));
+      i += 2;
+    } else {
+      bytes.push(unfolded.charCodeAt(i) & 0xff);
+    }
+  }
+  return decodeBytesWithCharset(new Uint8Array(bytes), charset);
+}
+
+function decodeBase64Text(input = '', charset = 'utf-8') {
+  try {
+    const clean = String(input).replace(/\s+/g, '');
+    const binary = atob(clean);
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i++) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return decodeBytesWithCharset(bytes, charset);
+  } catch (e) {
+    return input;
+  }
+}
+
+function decodeMimeHeaderValue(str = '') {
+  if (!str || !String(str).includes('=?')) return String(str || '');
+  const joined = String(str).replace(/\?=\s+=\?/g, '?==?');
+  return joined.replace(/=\?([^?]+)\?([BQ])\?([^?]+)\?=/gi, (_, charset, enc, text) => {
+    try {
+      if (enc.toUpperCase() === 'B') {
+        return decodeBase64Text(text, charset);
+      }
+      return decodeQuotedPrintable(text.replace(/_/g, ' '), charset);
+    } catch (e) {
+      return text;
+    }
+  });
+}
+
+function parseMimeHeaders(headerBlock = '') {
+  const headers = {};
+  const lines = headerBlock.replace(/\r?\n[ \t]+/g, ' ').split(/\r?\n/);
+  for (const line of lines) {
+    const idx = line.indexOf(':');
+    if (idx > 0) {
+      const key = line.slice(0, idx).trim().toLowerCase();
+      const val = line.slice(idx + 1).trim();
+      headers[key] = val;
+    }
+  }
+  return headers;
+}
+
+function extractBoundaryFromHeader(contentType = '') {
+  const match = contentType.match(/boundary=(?:"([^"]+)"|([^;\s]+))/i);
+  return match ? (match[1] || match[2]).trim() : '';
+}
+
+function extractCharsetFromHeader(contentType = '') {
+  const match = contentType.match(/charset=(?:"([^"]+)"|([^;\s]+))/i);
+  return match ? (match[1] || match[2]).trim() : 'utf-8';
+}
+
+function walkMimeParts(rawChunk, inheritedBoundary, collector) {
+  const trimmed = String(rawChunk || '').trimStart();
+  if (!trimmed) return;
+
+  let boundary = inheritedBoundary;
+  if (!boundary) {
+    const firstLineMatch = trimmed.match(/^--([^\r\n]+)/);
+    if (firstLineMatch && !firstLineMatch[1].endsWith('--')) {
+      boundary = firstLineMatch[1].trim();
+    }
+  }
+
+  if (boundary) {
+    const delimiter = '--' + boundary;
+    const segments = trimmed.split(delimiter);
+    for (let i = 1; i < segments.length; i++) {
+      let seg = segments[i];
+      if (!seg || seg.startsWith('--')) continue;
+      seg = seg.replace(/^\r?\n/, '');
+      const splitMatch = seg.match(/\r?\n\r?\n/);
+      if (!splitMatch) continue;
+
+      const splitIdx = splitMatch.index;
+      const headStr = seg.slice(0, splitIdx);
+      const partBody = seg.slice(splitIdx + splitMatch[0].length).replace(/\r?\n$/, '');
+      const headers = parseMimeHeaders(headStr);
+      const ct = (headers['content-type'] || 'text/plain').toLowerCase();
+      const cte = (headers['content-transfer-encoding'] || '').toLowerCase();
+      const cid = (headers['content-id'] || '').replace(/[<>]/g, '').trim();
+      const charset = extractCharsetFromHeader(headers['content-type'] || '');
+
+      if (ct.includes('multipart/')) {
+        const nestedBoundary = extractBoundaryFromHeader(headers['content-type'] || '');
+        if (nestedBoundary) {
+          walkMimeParts(partBody, nestedBoundary, collector);
+        }
+        continue;
+      }
+
+      if (ct.startsWith('image/')) {
+        const mimeType = ct.split(';')[0].trim();
+        const cleanB64 = partBody.replace(/\s+/g, '');
+        if (cleanB64) {
+          const dataUri = 'data:' + mimeType + ';base64,' + cleanB64;
+          if (cid) {
+            collector.cidMap[cid] = dataUri;
+          }
+          collector.attachedImages.push({ cid, mimeType, dataUri });
+        }
+        continue;
+      }
+
+      let decoded = partBody;
+      if (cte.includes('quoted-printable')) {
+        decoded = decodeQuotedPrintable(partBody, charset);
+      } else if (cte.includes('base64')) {
+        decoded = decodeBase64Text(partBody, charset);
+      }
+
+      if (ct.includes('text/html')) {
+        collector.htmlParts.push(decoded);
+      } else if (ct.includes('text/plain')) {
+        collector.textParts.push(decoded);
+      }
+    }
+    return;
+  }
+
+  if (/^content-type:/i.test(trimmed)) {
+    const splitMatch = trimmed.match(/\r?\n\r?\n/);
+    if (splitMatch) {
+      const headers = parseMimeHeaders(trimmed.slice(0, splitMatch.index));
+      const bodyStr = trimmed.slice(splitMatch.index + splitMatch[0].length);
+      const ct = (headers['content-type'] || '').toLowerCase();
+      const cte = (headers['content-transfer-encoding'] || '').toLowerCase();
+      const charset = extractCharsetFromHeader(headers['content-type'] || '');
+
+      if (ct.includes('multipart/')) {
+        const b = extractBoundaryFromHeader(headers['content-type'] || '');
+        if (b) {
+          walkMimeParts(bodyStr, b, collector);
+          return;
+        }
+      }
+
+      let decoded = bodyStr;
+      if (cte.includes('quoted-printable')) {
+        decoded = decodeQuotedPrintable(bodyStr, charset);
+      } else if (cte.includes('base64')) {
+        decoded = decodeBase64Text(bodyStr, charset);
+      }
+
+      if (ct.includes('text/html')) {
+        collector.htmlParts.push(decoded);
+      } else {
+        collector.textParts.push(decoded);
+      }
+      return;
+    }
+  }
+
+  if (/<(!doctype|html|head|body|table|div|p|img|a|br|span)\b/i.test(trimmed)) {
+    const maybeDecoded =
+      /=3D/i.test(trimmed) && /=[0-9A-F]{2}/i.test(trimmed)
+        ? decodeQuotedPrintable(trimmed, 'utf-8')
+        : trimmed;
+    collector.htmlParts.push(maybeDecoded);
+  } else {
+    collector.textParts.push(trimmed);
+  }
+}
+
+function parseEmailBodyForDisplay(rawBody = '') {
+  const raw = String(rawBody || '');
+  const collector = {
+    htmlParts: [],
+    textParts: [],
+    cidMap: {},
+    attachedImages: [],
+  };
+
+  walkMimeParts(raw, '', collector);
+
+  let html = collector.htmlParts.join('\n').trim();
+  const plain = collector.textParts.join('\n\n').trim();
+
+  if (html && Object.keys(collector.cidMap).length > 0) {
+    html = html.replace(/cid:([^"'\s)>]+)/gi, (full, cidKey) => {
+      const cleanedKey = cidKey.replace(/[<>]/g, '').trim();
+      return collector.cidMap[cleanedKey] || full;
+    });
+  }
+
+  if (collector.attachedImages.length > 0) {
+    const unusedImages = collector.attachedImages.filter(
+      (img) => !img.cid || !html.includes(img.dataUri)
+    );
+    if (unusedImages.length > 0) {
+      const extraImgHtml = unusedImages
+        .map(
+          (img) =>
+            '<div style="margin-top:16px;text-align:center;"><img src="' +
+            img.dataUri +
+            '" alt="Hình ảnh đính kèm" style="max-width:100%;height:auto;border-radius:8px;border:1px solid #e2e8f0;" /></div>'
+        )
+        .join('');
+      if (html) {
+        html += extraImgHtml;
+      } else {
+        const escapedText = (plain || raw)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/\n/g, '<br/>');
+        html = '<div>' + escapedText + '</div>' + extraImgHtml;
+      }
+    }
+  }
+
+  let cleanText = plain;
+  if (!cleanText && html) {
+    cleanText = html
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|tr|li|h[1-6])>/gi, '\n')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim();
+  }
+
+  return {
+    hasHtml: Boolean(html),
+    html,
+    plainText: cleanText || raw || '(Email không có nội dung)',
+    imageCount:
+      (html ? (html.match(/<img\b/gi) || []).length : 0) +
+      collector.attachedImages.length,
+  };
+}
+
+// Tối ưu CSS responsive bên trong iframe để email từ Opera/CapCut không bị tràn lề trên điện thoại
+function buildSandboxedEmailDocument(htmlContent = '') {
+  const baseHeader =
+    '<meta charset="utf-8" />' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1.0" />' +
+    '<meta name="referrer" content="no-referrer" />' +
+    '<base target="_blank" />' +
+    '<style>' +
+    '*, *::before, *::after { box-sizing: border-box !important; }' +
+    'html, body { margin: 0 !important; padding: 12px !important; width: 100% !important; max-width: 100% !important; background-color: #ffffff; color: #0f172a; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; font-size: 14px; line-height: 1.6; word-break: break-word; overflow-x: hidden; }' +
+    'img { max-width: 100% !important; height: auto !important; }' +
+    'table, tbody, tr, td, th, div, center { max-width: 100% !important; }' +
+    'table { width: 100% !important; height: auto !important; }' +
+    'a { color: #059669; word-break: break-word; }' +
+    '</style>';
+
+  if (/<head[\s>]/i.test(htmlContent)) {
+    return htmlContent.replace(/<head([^>]*)>/i, '<head$1>' + baseHeader);
+  }
+  if (/<html[\s>]/i.test(htmlContent)) {
+    return htmlContent.replace(
+      /<html([^>]*)>/i,
+      '<html$1><head>' + baseHeader + '</head>'
+    );
+  }
+  return '<!DOCTYPE html><html><head>' + baseHeader + '</head><body>' + htmlContent + '</body></html>';
+}
+
+// Trích xuất tên thương hiệu gốc từ địa chỉ email (bỏ qua subdomain rác như em490, mail, notify...)
+function extractBrandFromEmailAddress(email = '') {
+  const domainPart = String(email || '').split('@')[1] || '';
+  if (!domainPart) return '';
+  const labels = domainPart.toLowerCase().split('.').filter(Boolean);
+  if (labels.length === 0) return '';
+
+  // Bỏ đuôi tên miền (.com, .vn, .co.uk, .net, .org, .io...)
+  const twoPartTlds = new Set(['co', 'com', 'net', 'org', 'gov', 'edu', 'ac']);
+  let endIdx = labels.length - 1;
+  if (endIdx >= 2 && labels[endIdx].length === 2 && twoPartTlds.has(labels[endIdx - 1])) {
+    endIdx -= 2;
+  } else if (endIdx >= 1) {
+    endIdx -= 1;
+  }
+
+  // Duyệt từ tên miền gốc ngược ra ngoài, bỏ qua subdomain kỹ thuật (em490, mail, bounce...)
+  for (let i = endIdx; i >= 0; i--) {
+    const seg = labels[i];
+    if (!seg) continue;
+    if (GENERIC_SUBDOMAINS.has(seg)) continue;
+    if (/^(em|mail|mg|sg|m|e|s)\d+$/i.test(seg)) continue;
+    return seg.charAt(0).toUpperCase() + seg.slice(1);
+  }
+
+  const fallback = labels[Math.max(0, endIdx)] || labels[0];
+  return fallback ? fallback.charAt(0).toUpperCase() + fallback.slice(1) : '';
+}
+
+// Kiểm tra xem 1 tên dịch vụ có bị dính tên subdomain rác cũ (như Em490, Mail) hay không
+function isJunkServiceLabel(label = '') {
+  const lower = String(label || '').trim().toLowerCase();
+  if (!lower) return true;
+  if (GENERIC_SUBDOMAINS.has(lower)) return true;
+  if (/^(em|mail|mg|sg|m|e|s)\d+$/i.test(lower)) return true;
+  if (lower === 'web/app' || lower === 'web/app khác' || lower === 'unknown' || lower === 'người gửi') {
+    return true;
+  }
+  return false;
+}
+
+// Hàm nhận diện Web/App từ 1 chuỗi tên hoặc tên miền
 function resolveServiceApp(rawNameOrDomain = '') {
   const cleaned = String(rawNameOrDomain || '').trim();
   const lower = cleaned.toLowerCase();
@@ -200,7 +652,7 @@ function resolveServiceApp(rawNameOrDomain = '') {
     if (
       lower.includes(key) ||
       lower.includes(app.name.toLowerCase()) ||
-      lower.includes(app.domain.toLowerCase())
+      (app.keywords && app.keywords.some((kw) => lower.includes(kw)))
     ) {
       return {
         id: app.id,
@@ -225,7 +677,67 @@ function resolveServiceApp(rawNameOrDomain = '') {
   };
 }
 
-// Tạo mã Token khôi phục cục bộ dự phòng khi offline
+// ĐỌC SÂU NỘI DUNG EMAIL (Người gửi + Tên miền gốc + Tiêu đề + Nội dung thư) để nhận diện chuẩn CapCut, Opera, Spotify...
+function detectAppFromMessage(msg) {
+  if (!msg) return resolveServiceApp('Web/App Khác');
+
+  const parsed = parseEmailBodyForDisplay(msg.body || '');
+  const bodySnippet = (parsed.plainText || '').slice(0, 1800);
+  const combinedForKnown = [
+    msg.senderEmail || '',
+    msg.senderName || '',
+    msg.serviceName || '',
+    msg.subject || '',
+    bodySnippet,
+  ]
+    .join(' ')
+    .toLowerCase();
+
+  // 1. Ưu tiên khớp chính xác thương hiệu nổi tiếng (CapCut, Opera, Spotify, TikTok, Facebook...)
+  for (const key of Object.keys(KNOWN_APPS_DB)) {
+    const app = KNOWN_APPS_DB[key];
+    const allTokens = [key, app.name.toLowerCase(), ...(app.keywords || [])];
+    for (const kw of allTokens) {
+      if (kw.includes('.') || kw.includes(' ')) {
+        if (combinedForKnown.includes(kw)) {
+          return {
+            id: app.id,
+            name: app.name,
+            hasIcon: true,
+            knownKey: key,
+          };
+        }
+      } else {
+        const regex = new RegExp('(^|[^a-z0-9])' + kw.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '([^a-z0-9]|$)', 'i');
+        if (regex.test(combinedForKnown)) {
+          return {
+            id: app.id,
+            name: app.name,
+            hasIcon: true,
+            knownKey: key,
+          };
+        }
+      }
+    }
+  }
+
+  // 2. Nếu chưa có trong danh sách Icon, trích tên miền gốc sạch từ senderEmail (bỏ em490, mail...)
+  const brandFromEmail = extractBrandFromEmailAddress(msg.senderEmail || '');
+  if (brandFromEmail && !isJunkServiceLabel(brandFromEmail)) {
+    return resolveServiceApp(brandFromEmail);
+  }
+
+  // 3. Nếu tên người gửi hoặc serviceName không phải tên rác
+  if (msg.serviceName && !isJunkServiceLabel(msg.serviceName)) {
+    return resolveServiceApp(msg.serviceName);
+  }
+  if (msg.senderName && !isJunkServiceLabel(msg.senderName)) {
+    return resolveServiceApp(msg.senderName);
+  }
+
+  return resolveServiceApp(brandFromEmail || msg.senderName || 'Web/App Khác');
+}
+
 function generateRecoveryToken(emailAddress) {
   const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
   let hash = 0;
@@ -247,12 +759,11 @@ function generateRecoveryToken(emailAddress) {
   return 'VM-' + absHash + '-' + randPart1 + '-' + randPart2;
 }
 
-// Tạo link khôi phục thực tế theo tên miền đang mở web
 function buildRecoveryLink(email, token) {
   const origin =
     typeof window !== 'undefined' && window.location && window.location.origin
       ? window.location.origin
-      : 'https://gmailaotrail.ggff.net';
+      : 'https://web.gmailaotrail.ggff.net';
   return (
     origin +
     '/?email=' +
@@ -262,7 +773,6 @@ function buildRecoveryLink(email, token) {
   );
 }
 
-// Chuẩn hóa bản ghi mailbox trả về từ Cloudflare D1
 function normalizeMailbox(row, existingMessages = []) {
   let rawServices = [];
   if (Array.isArray(row.services)) {
@@ -276,11 +786,12 @@ function normalizeMailbox(row, existingMessages = []) {
     }
   }
 
+  // Lọc bỏ các nhãn subdomain rác cũ (như Em490, Mail) để thay bằng tên Web/App chuẩn đọc từ thư
   const normalizedServices = rawServices
     .map((item) => {
-      if (typeof item === 'string') return resolveServiceApp(item);
-      if (item && item.name) return resolveServiceApp(item.name);
-      return null;
+      const nameStr = typeof item === 'string' ? item : item && item.name ? item.name : '';
+      if (!nameStr || isJunkServiceLabel(nameStr)) return null;
+      return resolveServiceApp(nameStr);
     })
     .filter(Boolean);
 
@@ -310,30 +821,40 @@ function normalizeMailbox(row, existingMessages = []) {
   };
 }
 
-// Chuẩn hóa bản ghi thư đến trả về từ Cloudflare D1
 function normalizeMessage(row) {
-  return {
+  const baseMsg = {
     id: row.id || 'msg-' + Date.now() + '-' + Math.random(),
-    senderName: row.sender_name || row.senderName || 'Người gửi',
+    senderName: decodeMimeHeaderValue(row.sender_name || row.senderName || 'Người gửi'),
     senderEmail: row.sender_email || row.senderEmail || 'unknown@sender.com',
-    serviceName: row.service_name || row.serviceName || row.sender_name || 'Web/App',
-    subject: row.subject || '(Không có tiêu đề)',
+    serviceName: row.service_name || row.serviceName || row.sender_name || '',
+    subject: decodeMimeHeaderValue(row.subject || '(Không có tiêu đề)'),
     otp: row.otp || '',
     timestamp: formatTimeLabel(row.created_at || row.timestamp),
     isRead: Boolean(row.is_read || row.isRead),
     body: row.body || '(Email không có nội dung văn bản)',
   };
+
+  const detectedApp = detectAppFromMessage(baseMsg);
+  return {
+    ...baseMsg,
+    detectedApp,
+    serviceName: detectedApp.name,
+  };
 }
 
 function formatTimeLabel(rawDate) {
   if (!rawDate) return 'Vừa xong';
-  if (typeof rawDate === 'string' && (rawDate.includes('trước') || rawDate.includes('Hôm') || rawDate.includes('Vừa'))) {
+  if (
+    typeof rawDate === 'string' &&
+    (rawDate.includes('trước') || rawDate.includes('Hôm') || rawDate.includes('Vừa'))
+  ) {
     return rawDate;
   }
   try {
-    const iso = typeof rawDate === 'string' && !rawDate.includes('T')
-      ? rawDate.replace(' ', 'T') + 'Z'
-      : rawDate;
+    const iso =
+      typeof rawDate === 'string' && !rawDate.includes('T')
+        ? rawDate.replace(' ', 'T') + 'Z'
+        : rawDate;
     const d = new Date(iso);
     if (Number.isNaN(d.getTime())) return String(rawDate);
     return d.toLocaleString('vi-VN', {
@@ -354,6 +875,9 @@ const WORD_PREFIXES = [
 ];
 
 const SIMULATION_PRESETS = [
+  { name: 'CapCut', senderEmail: 'no-reply@mail.capcut.com', subjectPrefix: 'Mã xác minh CapCut của bạn:' },
+  { name: 'Opera', senderEmail: 'no-reply@mail.opera.com', subjectPrefix: 'Chúc mừng bạn đã có tài khoản Opera mới!' },
+  { name: 'Spotify', senderEmail: 'no-reply@spotify.com', subjectPrefix: 'Mã xác nhận Spotify:' },
   { name: 'Facebook', senderEmail: 'security@facebookmail.com', subjectPrefix: 'Mã xác nhận Facebook của bạn là' },
   { name: 'Google', senderEmail: 'no-reply@accounts.google.com', subjectPrefix: 'Mã xác minh Google:' },
   { name: 'ChatGPT', senderEmail: 'noreply@tm.openai.com', subjectPrefix: 'Mã đăng nhập OpenAI / ChatGPT:' },
@@ -361,32 +885,74 @@ const SIMULATION_PRESETS = [
   { name: 'Shopee', senderEmail: 'no-reply@shopee.vn', subjectPrefix: 'Mã OTP xác thực Shopee:' },
   { name: 'Netflix', senderEmail: 'info@account.netflix.com', subjectPrefix: 'Mã truy cập Netflix:' },
   { name: 'Discord', senderEmail: 'noreply@discord.com', subjectPrefix: 'Mã bảo mật đăng nhập Discord:' },
-  { name: 'Canva', senderEmail: 'no-reply@canva.com', subjectPrefix: 'Mã xác thực Canva:' },
   { name: 'TikTok', senderEmail: 'register@tiktok.com', subjectPrefix: 'Mã xác minh đăng ký TikTok:' },
-  { name: 'Telegram', senderEmail: 'login@telegram.org', subjectPrefix: 'Mã kích hoạt Telegram:' },
 ];
 
-function ServiceBadge({ service, darkMode, size = 'md', onRemove }) {
+function ServiceBadge({
+  service,
+  darkMode,
+  size = 'md',
+  count = null,
+  active = false,
+  onClick,
+  onRemove,
+}) {
   const knownApp = service.knownKey ? KNOWN_APPS_DB[service.knownKey] : null;
   const isSmall = size === 'sm';
+  const clickableClass = onClick
+    ? 'cursor-pointer active:scale-95 hover:brightness-95 dark:hover:brightness-110'
+    : '';
 
   if (knownApp) {
-    return (
-      <span
-        className={`inline-flex items-center gap-1.5 rounded-full font-medium transition-all select-none ${
-          isSmall ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
-        }`}
-        style={{
+    const activeStyle = active
+      ? {
+          backgroundColor: knownApp.color === '#111827' && darkMode ? '#10B981' : knownApp.color,
+          color: '#FFFFFF',
+          border: '1px solid transparent',
+          boxShadow: '0 4px 12px rgba(16, 185, 129, 0.25)',
+        }
+      : {
           backgroundColor: darkMode ? knownApp.bgDark : knownApp.bgLight,
           color: darkMode ? '#F8FAFC' : knownApp.color,
-          border: `1px solid ${darkMode ? 'rgba(255,255,255,0.12)' : 'rgba(0,0,0,0.06)'}`,
-        }}
-        title={'Đã sử dụng trên ' + knownApp.name}
+          border: `1px solid ${darkMode ? 'rgba(255,255,255,0.14)' : 'rgba(0,0,0,0.08)'}`,
+        };
+
+    return (
+      <span
+        onClick={onClick}
+        role={onClick ? 'button' : undefined}
+        className={`inline-flex items-center gap-1.5 rounded-full font-semibold transition-all select-none ${clickableClass} ${
+          isSmall ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1.5 text-xs'
+        }`}
+        style={activeStyle}
+        title={
+          onClick
+            ? active
+              ? 'Bấm lại để tắt lọc ' + knownApp.name
+              : 'Bấm để chỉ xem thư từ ' + knownApp.name
+            : 'Đã sử dụng trên ' + knownApp.name
+        }
       >
-        <span style={{ color: knownApp.color }} className="flex items-center shrink-0">
+        <span
+          style={{ color: active ? '#FFFFFF' : darkMode && knownApp.color === '#111827' ? '#F8FAFC' : knownApp.color }}
+          className="flex items-center shrink-0"
+        >
           {knownApp.renderIcon(isSmall ? 12 : 14)}
         </span>
-        <span className="truncate max-w-[110px]">{knownApp.name}</span>
+        <span className="truncate max-w-[115px]">{knownApp.name}</span>
+        {count !== null && (
+          <span
+            className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold leading-4 ${
+              active
+                ? 'bg-white/25 text-white'
+                : darkMode
+                ? 'bg-white/15 text-white'
+                : 'bg-black/10 text-slate-800'
+            }`}
+          >
+            {count}
+          </span>
+        )}
         {onRemove && (
           <button
             type="button"
@@ -404,26 +970,54 @@ function ServiceBadge({ service, darkMode, size = 'md', onRemove }) {
     );
   }
 
-  // Trường hợp Web/App không có Icon riêng -> hiển thị chữ rõ ràng
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full font-medium transition-all select-none ${
-        isSmall ? 'px-2 py-0.5 text-[11px]' : 'px-2.5 py-1 text-xs'
+      onClick={onClick}
+      role={onClick ? 'button' : undefined}
+      className={`inline-flex items-center gap-1.5 rounded-full font-semibold transition-all select-none ${clickableClass} ${
+        isSmall ? 'px-2 py-0.5 text-[11px]' : 'px-3 py-1.5 text-xs'
       } ${
-        darkMode
+        active
+          ? 'bg-amber-500 text-white border border-amber-400 shadow-md shadow-amber-500/25'
+          : darkMode
           ? 'bg-slate-800 text-amber-300 border border-amber-500/30'
           : 'bg-amber-50 text-amber-900 border border-amber-300/80'
       }`}
-      title={'Web/App chưa có icon riêng — Hiển thị chữ: ' + service.name}
+      title={
+        onClick
+          ? active
+            ? 'Bấm lại để tắt lọc ' + service.name
+            : 'Bấm để chỉ xem thư từ ' + service.name
+          : 'Web/App: ' + service.name
+      }
     >
       <span
         className={`inline-flex items-center justify-center rounded-full font-bold uppercase shrink-0 ${
           isSmall ? 'w-3.5 h-3.5 text-[9px]' : 'w-4 h-4 text-[10px]'
-        } ${darkMode ? 'bg-amber-500/20 text-amber-300' : 'bg-amber-200/80 text-amber-900'}`}
+        } ${
+          active
+            ? 'bg-white/25 text-white'
+            : darkMode
+            ? 'bg-amber-500/20 text-amber-300'
+            : 'bg-amber-200/80 text-amber-900'
+        }`}
       >
         {service.name.charAt(0)}
       </span>
-      <span className="truncate max-w-[130px] font-semibold">{service.name}</span>
+      <span className="truncate max-w-[130px]">{service.name}</span>
+      {count !== null && (
+        <span
+          className={`px-1.5 py-0.2 rounded-full text-[10px] font-bold leading-4 ${
+            active
+              ? 'bg-white/25 text-white'
+              : darkMode
+              ? 'bg-amber-400/20 text-amber-200'
+              : 'bg-amber-200/80 text-amber-950'
+          }`}
+        >
+          {count}
+        </span>
+      )}
       {onRemove && (
         <button
           type="button"
@@ -443,6 +1037,10 @@ function ServiceBadge({ service, darkMode, size = 'md', onRemove }) {
 
 export default function App() {
   const [darkMode, setDarkMode] = useState(false);
+
+  // 3 Tab điều hướng kính lỏng (Liquid Glass) nằm ngang: 'create' | 'inbox' | 'vault'
+  const [activeTab, setActiveTab] = useState('inbox');
+
   const [accounts, setAccounts] = useState([]);
   const [activeAccountId, setActiveAccountId] = useState(null);
 
@@ -459,14 +1057,18 @@ export default function App() {
   const [generatorError, setGeneratorError] = useState('');
   const [duplicateAccountMatch, setDuplicateAccountMatch] = useState(null);
 
-  // Trạng thái đọc thư
+  // Trạng thái đọc thư & Bộ lọc Web/App trong hộp thư đến
   const [selectedMessageId, setSelectedMessageId] = useState(null);
   const [inboxSearch, setInboxSearch] = useState('');
+  const [inboxServiceFilter, setInboxServiceFilter] = useState(null); // null = hiển thị tất cả
+  const [isAppPanelOpen, setIsAppPanelOpen] = useState(true); // Bấm chỗ "Web / App đã dùng" để đóng/mở danh sách app lọc
+  const [showRecoveryInfo, setShowRecoveryInfo] = useState(false); // Thu gọn Token/Link để giao diện siêu gọn
+  const [emailViewMode, setEmailViewMode] = useState('html'); // 'html' | 'text'
+  const [isReaderExpanded, setIsReaderExpanded] = useState(false);
 
-  // Trạng thái Danh sách Mail đã tạo (Thu gọn mặc định)
+  // Bộ lọc trong tab Mail đã tạo
   const [vaultSearch, setVaultSearch] = useState('');
   const [vaultFilterService, setVaultFilterService] = useState('ALL');
-  const [isVaultOpen, setIsVaultOpen] = useState(false);
 
   // Modal Khôi phục bằng Link / Token
   const [showRecoverModal, setShowRecoverModal] = useState(false);
@@ -476,12 +1078,12 @@ export default function App() {
 
   // Modal Giả lập nhận Mail để test nhanh
   const [showSimulateModal, setShowSimulateModal] = useState(false);
-  const [simServiceName, setSimServiceName] = useState('ChatGPT');
+  const [simServiceName, setSimServiceName] = useState('CapCut');
   const [simCustomService, setSimCustomService] = useState('');
   const [simSubject, setSimSubject] = useState('');
   const [simOtp, setSimOtp] = useState('589204');
 
-  // Gắn nhanh Web/App vào mail hiện tại
+  // Gắn nhanh Web/App thủ công
   const [quickAppInput, setQuickAppInput] = useState('');
 
   // Thông báo Toast & trạng thái đã copy
@@ -494,7 +1096,7 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const timer = setTimeout(() => setToast(null), 3800);
+    const timer = setTimeout(() => setToast(null), 3500);
     return () => clearTimeout(timer);
   }, [toast]);
 
@@ -541,18 +1143,19 @@ export default function App() {
         prev.map((acc) => {
           if (acc.address.toLowerCase() !== address.toLowerCase()) return acc;
 
-          // Tự động cập nhật thêm danh sách Web/App nhận diện được từ các email thật gửi về
-          const mergedServices = [...acc.services];
+          // Giữ lại dịch vụ sạch đã gắn + hợp nhất dịch vụ chuẩn vừa đọc từ thư thật
+          const cleanExisting = acc.services.filter((s) => !isJunkServiceLabel(s.name));
+          const mergedServices = [...cleanExisting];
           const existingNames = new Set(mergedServices.map((s) => s.name.toLowerCase()));
+
           serverMessages.forEach((m) => {
-            const detected = resolveServiceApp(m.serviceName || m.senderName || m.senderEmail);
+            const detected = m.detectedApp || detectAppFromMessage(m);
             if (!existingNames.has(detected.name.toLowerCase())) {
               existingNames.add(detected.name.toLowerCase());
               mergedServices.push(detected);
             }
           });
 
-          // Giữ lại các thư giả lập cục bộ (nếu có) và ghép với thư thật từ server
           const localSimMessages = acc.messages.filter((m) =>
             String(m.id).startsWith('sim-')
           );
@@ -572,7 +1175,7 @@ export default function App() {
     }
   }, []);
 
-  // Gọi API tải danh sách mail đã tạo khi mở web + Tự động khôi phục nếu URL có ?token=... hoặc ?email=...
+  // Khởi tạo dữ liệu khi mở web
   useEffect(() => {
     let isMounted = true;
 
@@ -593,7 +1196,6 @@ export default function App() {
         setApiConnected(false);
       }
 
-      // Kiểm tra xem người dùng có vừa bấm Link khôi phục trực tiếp không
       let urlRecoveredAccount = null;
       try {
         const params = new URLSearchParams(window.location.search);
@@ -617,7 +1219,7 @@ export default function App() {
           }
         }
       } catch (err) {
-        // Bỏ qua lỗi khôi phục URL tự động nếu mạng yếu
+        // Bỏ qua lỗi khôi phục tự động nếu mạng yếu
       }
 
       if (!isMounted) return;
@@ -629,6 +1231,7 @@ export default function App() {
         const finalAccounts = [urlRecoveredAccount, ...filtered];
         setAccounts(finalAccounts);
         setActiveAccountId(urlRecoveredAccount.id);
+        setActiveTab('inbox');
         if (urlRecoveredAccount.messages.length > 0) {
           setSelectedMessageId(urlRecoveredAccount.messages[0].id);
         }
@@ -637,6 +1240,9 @@ export default function App() {
         setAccounts(loadedAccounts);
         if (loadedAccounts.length > 0) {
           setActiveAccountId(loadedAccounts[0].id);
+          setActiveTab('inbox');
+        } else {
+          setActiveTab('create');
         }
       }
 
@@ -668,6 +1274,12 @@ export default function App() {
     );
   }, [accounts, activeAccountId, visibleAccounts]);
 
+  // Reset bộ lọc Web/App khi chuyển sang địa chỉ mail khác
+  useEffect(() => {
+    setInboxServiceFilter(null);
+    setInboxSearch('');
+  }, [activeAccount?.id]);
+
   // Tự động quét email mới mỗi 6 giây cho hộp thư đang mở
   useEffect(() => {
     if (!activeAccount || !activeAccount.address) return;
@@ -678,17 +1290,81 @@ export default function App() {
     return () => clearInterval(interval);
   }, [activeAccount?.address, fetchInboxForAddress]);
 
-  // Chọn sẵn thư đầu tiên khi đổi hộp thư
+  // Tổng hợp danh sách Web/App đã dùng + Đếm chính xác tổng số thư từng Web/App gửi về
+  const activeMailboxAppStats = useMemo(() => {
+    if (!activeAccount) return { totalMessages: 0, apps: [] };
+
+    const statsMap = new Map();
+
+    // 1. Đếm chính xác số lượng thư từ từng Web/App đã nhận
+    activeAccount.messages.forEach((msg) => {
+      const appObj = msg.detectedApp || detectAppFromMessage(msg);
+      const key = appObj.name.toLowerCase();
+      if (!statsMap.has(key)) {
+        statsMap.set(key, {
+          service: appObj,
+          count: 0,
+        });
+      }
+      statsMap.get(key).count += 1;
+    });
+
+    // 2. Bổ sung thêm các Web/App người dùng đã gắn tay trước đó (nếu chưa có thư nào -> count = 0)
+    activeAccount.services.forEach((srv) => {
+      if (isJunkServiceLabel(srv.name)) return;
+      const key = srv.name.toLowerCase();
+      if (!statsMap.has(key)) {
+        statsMap.set(key, {
+          service: srv,
+          count: 0,
+        });
+      }
+    });
+
+    const apps = Array.from(statsMap.values()).sort((a, b) => b.count - a.count);
+    return {
+      totalMessages: activeAccount.messages.length,
+      apps,
+    };
+  }, [activeAccount]);
+
+  // Lọc danh sách hộp thư theo Web/App đang bấm chọn & ô tìm kiếm
+  const filteredMessages = useMemo(() => {
+    if (!activeAccount) return [];
+    const q = inboxSearch.trim().toLowerCase();
+
+    return activeAccount.messages.filter((m) => {
+      const appObj = m.detectedApp || detectAppFromMessage(m);
+
+      // Lọc tuyệt đối theo đúng Web/App đang chọn (VD: CapCut -> chỉ hiện CapCut, ẩn Opera)
+      if (inboxServiceFilter) {
+        if (appObj.name.toLowerCase() !== inboxServiceFilter.toLowerCase()) {
+          return false;
+        }
+      }
+
+      if (!q) return true;
+      return (
+        m.subject.toLowerCase().includes(q) ||
+        m.senderName.toLowerCase().includes(q) ||
+        m.senderEmail.toLowerCase().includes(q) ||
+        m.body.toLowerCase().includes(q) ||
+        appObj.name.toLowerCase().includes(q)
+      );
+    });
+  }, [activeAccount, inboxSearch, inboxServiceFilter]);
+
+  // Luôn tự chọn thư đầu tiên trong danh sách đang hiển thị (kể cả khi đổi bộ lọc CapCut <-> Opera)
   useEffect(() => {
-    if (activeAccount && activeAccount.messages.length > 0) {
-      const exists = activeAccount.messages.some((m) => m.id === selectedMessageId);
-      if (!exists) {
-        setSelectedMessageId(activeAccount.messages[0].id);
+    if (filteredMessages.length > 0) {
+      const existsInFiltered = filteredMessages.some((m) => m.id === selectedMessageId);
+      if (!existsInFiltered) {
+        setSelectedMessageId(filteredMessages[0].id);
       }
     } else {
       setSelectedMessageId(null);
     }
-  }, [activeAccount, selectedMessageId]);
+  }, [filteredMessages, selectedMessageId]);
 
   const existingEmailSet = useMemo(() => {
     return new Set(accounts.map((acc) => acc.address.toLowerCase()));
@@ -718,7 +1394,23 @@ export default function App() {
     }
   }, [customPrefix, selectedDomain, existingEmailSet, accounts]);
 
-  // Tạo mail mới gọi trực tiếp Cloudflare Worker + D1 (Chống trùng lặp tuyệt đối ở Database)
+  // Bấm chọn hoặc bấm lại để tắt lọc Web/App
+  const handleToggleServiceFilter = (appName) => {
+    setInboxServiceFilter((prev) => {
+      if (prev && prev.toLowerCase() === appName.toLowerCase()) {
+        showToast('Đã tắt lọc — Hiển thị toàn bộ ' + activeMailboxAppStats.totalMessages + ' thư');
+        return null;
+      }
+      const stat = activeMailboxAppStats.apps.find(
+        (item) => item.service.name.toLowerCase() === appName.toLowerCase()
+      );
+      const c = stat ? stat.count : 0;
+      showToast('Đang lọc ' + appName + ' (' + c + ' thư)');
+      return appName;
+    });
+  };
+
+  // Tạo mail mới gọi trực tiếp Cloudflare Worker + D1
   const generateUniqueAddress = async (
     domainToUse = selectedDomain,
     preferredPrefix = ''
@@ -790,11 +1482,13 @@ export default function App() {
       setAccounts((prev) => [createdAccount, ...prev]);
       setActiveAccountId(createdAccount.id);
       setSelectedMessageId(null);
+      setInboxServiceFilter(null);
       setCustomPrefix('');
       setInitialServiceInput('');
       setGeneratorError('');
       setDuplicateAccountMatch(null);
-      showToast('Đã tạo mail thật không trùng lặp: ' + createdAccount.address);
+      setActiveTab('inbox'); // Tự chuyển sang tab Mail hiện tại & Hộp thư đến
+      showToast('Đã tạo mail mới: ' + createdAccount.address);
     } catch (err) {
       setApiConnected(false);
       showToast(
@@ -806,7 +1500,7 @@ export default function App() {
     }
   };
 
-  // Khôi phục mail bằng Mã Token hoặc Link khôi phục (gọi thẳng API D1)
+  // Khôi phục mail bằng Mã Token hoặc Link khôi phục
   const handleRecoverEmail = async (e) => {
     if (e) e.preventDefault();
     const raw = recoverInput.trim();
@@ -872,6 +1566,8 @@ export default function App() {
           return [restored, ...others];
         });
         setActiveAccountId(restored.id);
+        setActiveTab('inbox');
+        setInboxServiceFilter(null);
         if (restored.messages.length > 0) {
           setSelectedMessageId(restored.messages[0].id);
         }
@@ -882,13 +1578,12 @@ export default function App() {
             restored.address +
             '" cùng ' +
             restored.messages.length +
-            ' email trong kho dữ liệu!',
+            ' email!',
         });
         showToast('Đã khôi phục mail: ' + restored.address);
         return;
       }
 
-      // Kiểm tra dự phòng trong bộ nhớ phiên hiện tại (trường hợp vừa bấm Ẩn test khôi phục)
       const localFound = accounts.find((acc) => {
         const matchToken = extractedToken && acc.token.toUpperCase() === extractedToken;
         const matchEmail = extractedEmail && acc.address.toLowerCase() === extractedEmail;
@@ -902,6 +1597,7 @@ export default function App() {
           )
         );
         setActiveAccountId(localFound.id);
+        setActiveTab('inbox');
         setRecoverStatus({
           type: 'success',
           text: 'Khôi phục thành công hộp thư "' + localFound.address + '"!',
@@ -945,25 +1641,10 @@ export default function App() {
       })
     );
     setQuickAppInput('');
-    showToast(
-      resolved.hasIcon
-        ? 'Đã gắn icon "' + resolved.name + '" vào ' + activeAccount.address
-        : 'Đã gắn nhãn chữ "' + resolved.name + '" vào ' + activeAccount.address
-    );
+    showToast('Đã gắn "' + resolved.name + '" vào ' + activeAccount.address);
   };
 
-  const handleRemoveServiceFromActive = (serviceId) => {
-    if (!activeAccount) return;
-    setAccounts((prev) =>
-      prev.map((acc) =>
-        acc.id === activeAccount.id
-          ? { ...acc, services: acc.services.filter((s) => s.id !== serviceId) }
-          : acc
-      )
-    );
-  };
-
-  // Giả lập nhanh 1 email để test giao diện đọc thư & nhận diện icon
+  // Giả lập nhanh 1 email HTML có hình ảnh minh họa
   const handleSimulateIncomingEmail = (e) => {
     e.preventDefault();
     if (!activeAccount) return;
@@ -988,29 +1669,45 @@ export default function App() {
         ' ' +
         generatedOtp;
 
+    const svgCodeCard =
+      '<svg xmlns="http://www.w3.org/2000/svg" width="300" height="84">' +
+      '<rect width="100%" height="100%" rx="12" fill="#064e3b"/>' +
+      '<text x="50%" y="28" text-anchor="middle" fill="#a7f3d0" font-family="sans-serif" font-size="11" font-weight="bold">MÃ XÁC THỰC ' +
+      resolvedService.name.toUpperCase() +
+      '</text>' +
+      '<text x="50%" y="62" text-anchor="middle" fill="#ffffff" font-family="monospace" font-size="28" font-weight="bold" letter-spacing="5">' +
+      generatedOtp +
+      '</text></svg>';
+    const imgDataUri = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgCodeCard);
+
+    const htmlBody =
+      '<div style="max-width:480px;margin:0 auto;font-family:sans-serif;border:1px solid #e2e8f0;border-radius:14px;overflow:hidden;">' +
+      '<div style="background:#059669;color:#fff;padding:14px 18px;font-weight:700;font-size:15px;">' +
+      resolvedService.name +
+      ' • Thông báo xác thực</div>' +
+      '<div style="padding:18px;background:#fff;color:#1e293b;">' +
+      '<p>Xin chào <strong>' +
+      activeAccount.address +
+      '</strong>,</p>' +
+      '<p>Đây là email từ <strong>' +
+      resolvedService.name +
+      '</strong> hiển thị đầy đủ hình ảnh:</p>' +
+      '<div style="text-align:center;margin:16px 0;"><img src="' +
+      imgDataUri +
+      '" alt="OTP Image" style="border-radius:12px;" /></div>' +
+      '</div></div>';
+
     const newMsg = {
       id: 'sim-' + Date.now(),
-      senderName: targetAppName,
+      senderName: resolvedService.name,
       senderEmail,
       serviceName: resolvedService.name,
+      detectedApp: resolvedService,
       subject,
       otp: generatedOtp,
       timestamp: 'Vừa xong (Test)',
       isRead: false,
-      body:
-        'Xin chào ' +
-        activeAccount.address +
-        ',\n\nBạn vừa thử nghiệm nhận email từ ' +
-        resolvedService.name +
-        '.\n\n• Mã xác thực (OTP): ' +
-        generatedOtp +
-        '\n• Website / Ứng dụng: ' +
-        resolvedService.name +
-        ' (' +
-        senderEmail +
-        ')\n\nĐể nhận email thật 100%, bạn chỉ cần gửi thư từ Gmail hoặc đăng ký trên web/app bằng địa chỉ ' +
-        activeAccount.address +
-        ' và đợi 5 giây.',
+      body: htmlBody,
     };
 
     setAccounts((prev) =>
@@ -1029,14 +1726,15 @@ export default function App() {
       })
     );
 
+    setInboxServiceFilter(null);
     setSelectedMessageId(newMsg.id);
+    setEmailViewMode('html');
     setShowSimulateModal(false);
     setSimSubject('');
     setSimOtp(Math.floor(100000 + Math.random() * 900000).toString());
-    showToast('Đã thêm thư thử nghiệm từ ' + resolvedService.name + '!');
+    showToast('Đã nhận thư thử nghiệm từ ' + resolvedService.name + '!');
   };
 
-  // Ẩn tạm thời 1 mail khỏi giao diện để test khôi phục bằng Token/Link
   const handleArchiveAccount = (acc) => {
     setAccounts((prev) =>
       prev.map((item) =>
@@ -1048,35 +1746,32 @@ export default function App() {
       setActiveAccountId(remaining[0].id);
     }
     showToast(
-      'Đã ẩn "' + acc.address + '". Bạn có thể khôi phục lại bằng Token: ' + acc.token
+      'Đã ẩn "' + acc.address + '". Khôi phục lại bằng Token: ' + acc.token
     );
   };
 
-  const filteredMessages = useMemo(() => {
-    if (!activeAccount) return [];
-    const q = inboxSearch.trim().toLowerCase();
-    if (!q) return activeAccount.messages;
-    return activeAccount.messages.filter(
-      (m) =>
-        m.subject.toLowerCase().includes(q) ||
-        m.senderName.toLowerCase().includes(q) ||
-        m.senderEmail.toLowerCase().includes(q) ||
-        m.body.toLowerCase().includes(q) ||
-        (m.serviceName && m.serviceName.toLowerCase().includes(q))
-    );
-  }, [activeAccount, inboxSearch]);
-
   const selectedMessage = useMemo(() => {
-    if (!activeAccount) return null;
+    if (!activeAccount || filteredMessages.length === 0) return null;
     return (
-      activeAccount.messages.find((m) => m.id === selectedMessageId) ||
+      filteredMessages.find((m) => m.id === selectedMessageId) ||
       filteredMessages[0] ||
       null
     );
   }, [activeAccount, selectedMessageId, filteredMessages]);
 
+  const parsedEmailContent = useMemo(() => {
+    if (!selectedMessage) return null;
+    return parseEmailBodyForDisplay(selectedMessage.body);
+  }, [selectedMessage]);
+
+  const emailIframeSrcDoc = useMemo(() => {
+    if (!parsedEmailContent || !parsedEmailContent.hasHtml) return '';
+    return buildSandboxedEmailDocument(parsedEmailContent.html);
+  }, [parsedEmailContent]);
+
   const handleSelectMessage = (msgId) => {
     setSelectedMessageId(msgId);
+    setEmailViewMode('html');
     if (!activeAccount) return;
     setAccounts((prev) =>
       prev.map((acc) => {
@@ -1105,12 +1800,19 @@ export default function App() {
     showToast('Đã ẩn thư khỏi danh sách hiển thị.');
   };
 
+  // Tổng hợp tất cả Web/App sạch trên toàn bộ mail đã tạo (cho tab Mail đã tạo)
   const allUsedServices = useMemo(() => {
     const map = new Map();
     visibleAccounts.forEach((acc) => {
       acc.services.forEach((s) => {
-        if (!map.has(s.name.toLowerCase())) {
+        if (!isJunkServiceLabel(s.name) && !map.has(s.name.toLowerCase())) {
           map.set(s.name.toLowerCase(), s);
+        }
+      });
+      acc.messages.forEach((m) => {
+        const appObj = m.detectedApp || detectAppFromMessage(m);
+        if (!map.has(appObj.name.toLowerCase())) {
+          map.set(appObj.name.toLowerCase(), appObj);
         }
       });
     });
@@ -1120,17 +1822,25 @@ export default function App() {
   const filteredVaultAccounts = useMemo(() => {
     return visibleAccounts.filter((acc) => {
       const q = vaultSearch.trim().toLowerCase();
+      const accApps = new Map();
+      acc.services.forEach((s) => {
+        if (!isJunkServiceLabel(s.name)) accApps.set(s.name.toLowerCase(), s);
+      });
+      acc.messages.forEach((m) => {
+        const appObj = m.detectedApp || detectAppFromMessage(m);
+        accApps.set(appObj.name.toLowerCase(), appObj);
+      });
+      const appNames = Array.from(accApps.keys());
+
       const matchesQuery =
         !q ||
         acc.address.toLowerCase().includes(q) ||
         acc.token.toLowerCase().includes(q) ||
-        acc.services.some((s) => s.name.toLowerCase().includes(q));
+        appNames.some((n) => n.includes(q));
 
       const matchesService =
         vaultFilterService === 'ALL' ||
-        acc.services.some(
-          (s) => s.name.toLowerCase() === vaultFilterService.toLowerCase()
-        );
+        appNames.includes(vaultFilterService.toLowerCase());
 
       return matchesQuery && matchesService;
     });
@@ -1140,32 +1850,50 @@ export default function App() {
     ? buildRecoveryLink(activeAccount.address, activeAccount.token)
     : '';
 
+  const unreadActiveCount = activeAccount
+    ? activeAccount.messages.filter((m) => !m.isRead).length
+    : 0;
+
   return (
     <div
-      className={`min-h-screen transition-colors duration-200 font-sans ${
-        darkMode ? 'bg-[#090D16] text-slate-100' : 'bg-[#F8FAFC] text-slate-900'
+      className={`min-h-screen transition-colors duration-300 font-sans relative overflow-x-hidden ${
+        darkMode ? 'bg-[#070B14] text-slate-100' : 'bg-[#F1F5F9] text-slate-900'
       }`}
     >
+      {/* Nền ánh sáng mờ nhẹ giúp hiệu ứng Kính Lỏng (Liquid Glass) nổi bật */}
+      <div className="pointer-events-none fixed inset-x-0 top-0 h-72 overflow-hidden z-0">
+        <div
+          className={`absolute -top-24 left-1/4 w-72 h-72 rounded-full blur-3xl opacity-35 ${
+            darkMode ? 'bg-emerald-500/30' : 'bg-emerald-300/60'
+          }`}
+        />
+        <div
+          className={`absolute -top-20 right-1/4 w-72 h-72 rounded-full blur-3xl opacity-35 ${
+            darkMode ? 'bg-sky-500/25' : 'bg-sky-300/60'
+          }`}
+        />
+      </div>
+
       {/* Toast Notification */}
       {toast && (
-        <div className="fixed bottom-5 right-5 z-50 max-w-sm">
+        <div className="fixed bottom-4 right-4 left-4 sm:left-auto z-50 sm:max-w-sm">
           <div
-            className={`flex items-center gap-3 px-4 py-3 rounded-xl shadow-xl border ${
+            className={`flex items-center gap-2.5 px-4 py-3 rounded-2xl shadow-xl backdrop-blur-xl border ${
               toast.type === 'error'
-                ? 'bg-rose-600 text-white border-rose-500'
-                : 'bg-emerald-600 text-white border-emerald-500'
+                ? 'bg-rose-600/95 text-white border-rose-400/50'
+                : 'bg-emerald-600/95 text-white border-emerald-400/50'
             }`}
           >
             {toast.type === 'error' ? (
-              <AlertCircle className="w-5 h-5 shrink-0" />
+              <AlertCircle className="w-4 h-4 shrink-0" />
             ) : (
-              <CheckCircle2 className="w-5 h-5 shrink-0" />
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
             )}
-            <span className="text-sm font-medium">{toast.message}</span>
+            <span className="text-xs sm:text-sm font-medium flex-1">{toast.message}</span>
             <button
               type="button"
               onClick={() => setToast(null)}
-              className="ml-2 opacity-80 hover:opacity-100"
+              className="opacity-80 hover:opacity-100"
             >
               <X className="w-4 h-4" />
             </button>
@@ -1173,26 +1901,26 @@ export default function App() {
         </div>
       )}
 
-      {/* Header */}
+      {/* Header gọn nhẹ */}
       <header
-        className={`sticky top-0 z-30 border-b backdrop-blur-md ${
+        className={`relative z-30 border-b backdrop-blur-xl ${
           darkMode
-            ? 'bg-[#090D16]/85 border-slate-800'
-            : 'bg-white/90 border-slate-200'
+            ? 'bg-[#090D16]/70 border-white/10'
+            : 'bg-white/75 border-white/60'
         }`}
       >
-        <div className="max-w-[1440px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-3">
-          <div className="flex items-center gap-3 min-w-0">
-            <div className="w-10 h-10 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md shadow-emerald-500/20 shrink-0">
-              <Mail className="w-5 h-5" />
+        <div className="max-w-6xl mx-auto px-3 sm:px-6 h-14 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-emerald-500 to-teal-600 flex items-center justify-center text-white shadow-md shadow-emerald-500/25 shrink-0">
+              <Mail className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="font-bold text-base sm:text-lg tracking-tight">
+              <div className="flex items-center gap-1.5">
+                <h1 className="font-bold text-sm sm:text-base tracking-tight">
                   VMail<span className="text-emerald-500">.Studio</span>
                 </h1>
                 <span
-                  className={`inline-flex items-center gap-1 text-[11px] font-mono px-2 py-0.5 rounded-full font-semibold ${
+                  className={`inline-flex items-center gap-1 text-[10px] font-mono px-1.5 py-0.5 rounded-full font-semibold ${
                     apiConnected
                       ? darkMode
                         ? 'bg-emerald-500/15 text-emerald-400 border border-emerald-500/30'
@@ -1200,54 +1928,40 @@ export default function App() {
                       : 'bg-rose-500/15 text-rose-500 border border-rose-500/30'
                   }`}
                 >
-                  {apiConnected ? (
-                    <Wifi className="w-3 h-3" />
-                  ) : (
-                    <WifiOff className="w-3 h-3" />
-                  )}
-                  <span>{apiConnected ? 'API Đã Kết Nối' : 'Mất Kết Nối API'}</span>
+                  {apiConnected ? <Wifi className="w-2.5 h-2.5" /> : <WifiOff className="w-2.5 h-2.5" />}
+                  <span>{apiConnected ? 'LIVE' : 'OFF'}</span>
                 </span>
               </div>
-              <p
-                className={`text-xs hidden sm:block truncate ${
-                  darkMode ? 'text-slate-400' : 'text-slate-500'
-                }`}
-              >
-                Domain thật: @gmailaotrail.ggff.net • Tự nhận diện Icon Web/App • Khôi phục Link & Token
+              <p className="text-[10px] text-slate-400 truncate hidden sm:block">
+                @gmailaotrail.ggff.net • Tự nhận diện App & Lọc hộp thư
               </p>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
               onClick={() => {
                 setRecoverStatus(null);
                 setShowRecoverModal(true);
               }}
-              className={`inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs sm:text-sm font-semibold transition-all border ${
+              className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold transition-all backdrop-blur-md border ${
                 darkMode
-                  ? 'bg-indigo-500/15 text-indigo-300 border-indigo-500/30 hover:bg-indigo-500/25'
-                  : 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
+                  ? 'bg-indigo-500/20 text-indigo-200 border-indigo-400/30 hover:bg-indigo-500/30'
+                  : 'bg-indigo-50/90 text-indigo-700 border-indigo-200 hover:bg-indigo-100'
               }`}
             >
-              <Key className="w-4 h-4" />
-              <span className="hidden xs:inline">Khôi phục Token / Link</span>
-              <span className="xs:hidden">Khôi phục</span>
-              {archivedAccounts.length > 0 && (
-                <span className="px-1.5 rounded-full bg-indigo-600 text-white text-[10px]">
-                  {archivedAccounts.length}
-                </span>
-              )}
+              <Key className="w-3.5 h-3.5" />
+              <span>Khôi phục</span>
             </button>
 
             <button
               type="button"
               onClick={() => setDarkMode(!darkMode)}
-              className={`p-2.5 rounded-xl border transition-all ${
+              className={`p-2 rounded-xl border backdrop-blur-md transition-all ${
                 darkMode
-                  ? 'bg-slate-800 border-slate-700 text-amber-400 hover:bg-slate-700'
-                  : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                  ? 'bg-white/10 border-white/15 text-amber-400 hover:bg-white/15'
+                  : 'bg-white/80 border-slate-200 text-slate-700 hover:bg-white'
               }`}
               title="Đổi giao diện Sáng / Tối"
             >
@@ -1257,342 +1971,433 @@ export default function App() {
         </div>
       </header>
 
-      <main className="max-w-[1440px] mx-auto px-4 sm:px-6 py-6 space-y-6">
-        {/* 1. TẠO MAIL ẢO MỚI TỪ DOMAIN SẴN CÓ */}
-        <section
-          className={`rounded-2xl p-5 border shadow-sm ${
-            darkMode
-              ? 'bg-[#111827] border-slate-800'
-              : 'bg-white border-slate-200/90'
-          }`}
-        >
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-200/70 dark:border-slate-800">
-            <div className="flex items-center gap-2.5">
-              <span className="w-7 h-7 rounded-lg bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
-                1
-              </span>
-              <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-500">
-                <Sparkles className="w-4 h-4" />
-              </div>
-              <div>
-                <h2 className="font-bold text-sm sm:text-base">
-                  Tạo Mail Ảo Mới Từ Domain Sẵn Có
-                </h2>
-                <p
-                  className={`text-xs ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
+      {/* THANH 3 NÚT KÍNH LỎNG (LIQUID GLASS) NẰM NGANG NGAY ĐẦU TRANG */}
+      <div className="sticky top-0 z-20 pt-3 pb-2 px-3 sm:px-6">
+        <div className="max-w-3xl mx-auto">
+          <nav
+            aria-label="Điều hướng chính"
+            className={`grid grid-cols-3 gap-1.5 p-1.5 rounded-[22px] backdrop-blur-2xl transition-all ${
+              darkMode
+                ? 'bg-slate-900/60 border border-white/15 shadow-[0_10px_32px_rgba(0,0,0,0.45),inset_0_1px_1px_rgba(255,255,255,0.18)]'
+                : 'bg-white/60 border border-white/85 shadow-[0_10px_30px_rgba(15,23,42,0.08),inset_0_1px_2px_rgba(255,255,255,0.95)]'
+            }`}
+          >
+            {/* Nút Kính Lỏng 1: Tạo mail */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('create')}
+              className={`relative flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl text-[11px] sm:text-xs font-bold transition-all duration-300 select-none ${
+                activeTab === 'create'
+                  ? darkMode
+                    ? 'bg-gradient-to-b from-emerald-400/35 to-teal-500/20 text-white border border-emerald-300/45 shadow-[0_4px_18px_rgba(16,185,129,0.32),inset_0_1px_1px_rgba(255,255,255,0.4)]'
+                    : 'bg-gradient-to-b from-white/95 to-emerald-50/90 text-emerald-700 border border-emerald-300/70 shadow-[0_4px_16px_rgba(16,185,129,0.2),inset_0_1px_2px_rgba(255,255,255,1)]'
+                  : darkMode
+                  ? 'text-slate-300 hover:bg-white/10 border border-transparent'
+                  : 'text-slate-600 hover:bg-white/55 border border-transparent'
+              }`}
+            >
+              <Sparkles className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'create' ? 'text-emerald-500 dark:text-emerald-300' : ''}`} />
+              <span className="truncate">Tạo mail</span>
+            </button>
+
+            {/* Nút Kính Lỏng 2: Mail hiện tại + Hộp thư đến */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('inbox')}
+              className={`relative flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl text-[11px] sm:text-xs font-bold transition-all duration-300 select-none ${
+                activeTab === 'inbox'
+                  ? darkMode
+                    ? 'bg-gradient-to-b from-emerald-400/35 to-teal-500/20 text-white border border-emerald-300/45 shadow-[0_4px_18px_rgba(16,185,129,0.32),inset_0_1px_1px_rgba(255,255,255,0.4)]'
+                    : 'bg-gradient-to-b from-white/95 to-emerald-50/90 text-emerald-700 border border-emerald-300/70 shadow-[0_4px_16px_rgba(16,185,129,0.2),inset_0_1px_2px_rgba(255,255,255,1)]'
+                  : darkMode
+                  ? 'text-slate-300 hover:bg-white/10 border border-transparent'
+                  : 'text-slate-600 hover:bg-white/55 border border-transparent'
+              }`}
+            >
+              <Inbox className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'inbox' ? 'text-emerald-500 dark:text-emerald-300' : ''}`} />
+              <span className="truncate">Hộp thư</span>
+              {activeAccount && (
+                <span
+                  className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold leading-4 shrink-0 ${
+                    unreadActiveCount > 0
+                      ? 'bg-emerald-500 text-white'
+                      : darkMode
+                      ? 'bg-white/15 text-slate-200'
+                      : 'bg-emerald-100 text-emerald-800'
                   }`}
                 >
-                  Chống trùng lặp tuyệt đối trên Cloudflare D1 • Đã tạo {accounts.length} mail
-                </p>
-              </div>
-            </div>
-            <span className="text-xs text-emerald-500 font-semibold flex items-center gap-1.5 bg-emerald-500/10 px-3 py-1 rounded-full border border-emerald-500/20">
-              <ShieldCheck className="w-4 h-4" /> MX Nhận Mail Thật
-            </span>
-          </div>
+                  {activeAccount.messages.length}
+                </span>
+              )}
+            </button>
 
-          <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-start">
-            <div className="md:col-span-4">
-              <label className="block text-xs font-semibold mb-1.5">
-                Domain hệ thống sẵn có:
-              </label>
-              <select
-                value={selectedDomain}
-                onChange={(e) => setSelectedDomain(e.target.value)}
-                className={`w-full px-3 py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold border focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
-                  darkMode
-                    ? 'bg-[#090D16] border-slate-700 text-slate-100'
-                    : 'bg-slate-50 border-slate-200 text-slate-800'
+            {/* Nút Kính Lỏng 3: Mail đã tạo */}
+            <button
+              type="button"
+              onClick={() => setActiveTab('vault')}
+              className={`relative flex items-center justify-center gap-1.5 py-2.5 px-2 rounded-2xl text-[11px] sm:text-xs font-bold transition-all duration-300 select-none ${
+                activeTab === 'vault'
+                  ? darkMode
+                    ? 'bg-gradient-to-b from-emerald-400/35 to-teal-500/20 text-white border border-emerald-300/45 shadow-[0_4px_18px_rgba(16,185,129,0.32),inset_0_1px_1px_rgba(255,255,255,0.4)]'
+                    : 'bg-gradient-to-b from-white/95 to-emerald-50/90 text-emerald-700 border border-emerald-300/70 shadow-[0_4px_16px_rgba(16,185,129,0.2),inset_0_1px_2px_rgba(255,255,255,1)]'
+                  : darkMode
+                  ? 'text-slate-300 hover:bg-white/10 border border-transparent'
+                  : 'text-slate-600 hover:bg-white/55 border border-transparent'
+              }`}
+            >
+              <Clock className={`w-3.5 h-3.5 shrink-0 ${activeTab === 'vault' ? 'text-emerald-500 dark:text-emerald-300' : ''}`} />
+              <span className="truncate">Mail đã tạo</span>
+              <span
+                className={`px-1.5 py-0.2 rounded-full text-[10px] font-extrabold leading-4 shrink-0 ${
+                  activeTab === 'vault'
+                    ? 'bg-emerald-500 text-white'
+                    : darkMode
+                    ? 'bg-white/15 text-slate-300'
+                    : 'bg-slate-200/90 text-slate-700'
                 }`}
               >
-                {DEFAULT_DOMAINS.map((d) => (
-                  <option key={d.domain} value={d.domain}>
-                    @{d.domain} ({d.badge})
-                  </option>
-                ))}
-              </select>
+                {visibleAccounts.length}
+              </span>
+            </button>
+          </nav>
+        </div>
+      </div>
+
+      {/* NỘI DUNG CHÍNH THEO TỪNG TAB (SIÊU GỌN, KHÔNG KÉO DÀI) */}
+      <main className="relative z-10 max-w-6xl mx-auto px-3 sm:px-6 pb-8 pt-2">
+        {/* ================= TAB 1: TẠO MAIL ================= */}
+        {activeTab === 'create' && (
+          <section
+            className={`max-w-3xl mx-auto rounded-2xl p-4 sm:p-6 border backdrop-blur-xl shadow-sm ${
+              darkMode
+                ? 'bg-[#111827]/90 border-slate-800'
+                : 'bg-white/95 border-slate-200/90'
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-4 pb-3 border-b border-slate-200/70 dark:border-slate-800">
+              <div className="flex items-center gap-2.5">
+                <div className="p-2 rounded-xl bg-emerald-500/10 text-emerald-500">
+                  <Sparkles className="w-4 h-4" />
+                </div>
+                <div>
+                  <h2 className="font-bold text-sm sm:text-base">
+                    Tạo Mail Ảo Mới Từ Domain Sẵn Có
+                  </h2>
+                  <p className="text-xs text-slate-400">
+                    Chống trùng lặp tuyệt đối • Đã lưu {accounts.length} địa chỉ
+                  </p>
+                </div>
+              </div>
+              <span className="text-[11px] text-emerald-500 font-semibold flex items-center gap-1 bg-emerald-500/10 px-2.5 py-1 rounded-full border border-emerald-500/20">
+                <ShieldCheck className="w-3.5 h-3.5" /> MX Nhận Mail Thật
+              </span>
             </div>
 
-            <div className="md:col-span-4">
-              <label className="block text-xs font-semibold mb-1.5">
-                Đặt tên định danh (Để trống = Tự sinh ngẫu nhiên):
-              </label>
-              <div className="flex items-center rounded-xl border overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500/40 border-slate-300 dark:border-slate-700">
+            <div className="space-y-4">
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">
+                  Domain hệ thống sẵn có:
+                </label>
+                <select
+                  value={selectedDomain}
+                  onChange={(e) => setSelectedDomain(e.target.value)}
+                  className={`w-full px-3 py-2.5 rounded-xl font-mono text-xs sm:text-sm font-semibold border focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                    darkMode
+                      ? 'bg-[#090D16] border-slate-700 text-slate-100'
+                      : 'bg-slate-50 border-slate-200 text-slate-800'
+                  }`}
+                >
+                  {DEFAULT_DOMAINS.map((d) => (
+                    <option key={d.domain} value={d.domain}>
+                      @{d.domain} ({d.badge})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">
+                  Đặt tên định danh (Để trống = Tự sinh ngẫu nhiên):
+                </label>
+                <div className="flex items-center rounded-xl border overflow-hidden focus-within:ring-2 focus-within:ring-emerald-500/40 border-slate-300 dark:border-slate-700">
+                  <input
+                    type="text"
+                    value={customPrefix}
+                    onChange={(e) => setCustomPrefix(e.target.value)}
+                    placeholder="VD: capcut.vip2026"
+                    className={`w-full px-3 py-2.5 text-xs sm:text-sm font-mono focus:outline-none ${
+                      darkMode
+                        ? 'bg-[#090D16] text-slate-100 placeholder-slate-500'
+                        : 'bg-white text-slate-900 placeholder-slate-400'
+                    }`}
+                  />
+                  <span
+                    className={`px-2.5 py-2.5 text-xs font-mono font-semibold border-l shrink-0 ${
+                      darkMode
+                        ? 'bg-slate-800 border-slate-700 text-emerald-400'
+                        : 'bg-slate-100 border-slate-200 text-emerald-700'
+                    }`}
+                  >
+                    @{selectedDomain}
+                  </span>
+                </div>
+              </div>
+
+              <div>
+                <label className="block text-xs font-semibold mb-1.5">
+                  Gắn sẵn Web / App (Tùy chọn — Tự nhận diện khi có thư về):
+                </label>
                 <input
                   type="text"
-                  value={customPrefix}
-                  onChange={(e) => setCustomPrefix(e.target.value)}
-                  placeholder="VD: test.vip2026"
-                  className={`w-full px-3 py-2.5 text-xs sm:text-sm font-mono focus:outline-none ${
+                  value={initialServiceInput}
+                  onChange={(e) => setInitialServiceInput(e.target.value)}
+                  placeholder="VD: CapCut, Opera, Spotify, ChatGPT..."
+                  className={`w-full px-3 py-2.5 rounded-xl text-xs sm:text-sm border focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
                     darkMode
-                      ? 'bg-[#090D16] text-slate-100 placeholder-slate-500'
-                      : 'bg-white text-slate-900 placeholder-slate-400'
+                      ? 'bg-[#090D16] border-slate-700 text-slate-100 placeholder-slate-500'
+                      : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400'
                   }`}
                 />
-                <span
-                  className={`px-2.5 py-2.5 text-xs font-mono font-semibold border-l shrink-0 ${
-                    darkMode
-                      ? 'bg-slate-800 border-slate-700 text-emerald-400'
-                      : 'bg-slate-100 border-slate-200 text-emerald-700'
-                  }`}
-                >
-                  @{selectedDomain}
-                </span>
               </div>
             </div>
 
-            <div className="md:col-span-4">
-              <label className="block text-xs font-semibold mb-1.5">
-                Dùng cho Web / App nào? (Tự hiện Icon hoặc Chữ):
-              </label>
-              <input
-                type="text"
-                value={initialServiceInput}
-                onChange={(e) => setInitialServiceInput(e.target.value)}
-                placeholder="VD: Facebook, ChatGPT, Shopee, WebABC..."
-                className={`w-full px-3 py-2.5 rounded-xl text-xs sm:text-sm border focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
-                  darkMode
-                    ? 'bg-[#090D16] border-slate-700 text-slate-100 placeholder-slate-500'
-                    : 'bg-slate-50 border-slate-200 text-slate-900 placeholder-slate-400'
-                }`}
-              />
-            </div>
-          </div>
-
-          {generatorError && (
-            <div className="mt-3 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
-              <div className="flex items-center gap-1.5 font-semibold">
-                <AlertCircle className="w-4 h-4 shrink-0" />
-                <span>{generatorError}</span>
+            {generatorError && (
+              <div className="mt-3 p-3 rounded-xl bg-rose-500/10 border border-rose-500/30 text-rose-500 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="flex items-center gap-1.5 font-semibold">
+                  <AlertCircle className="w-4 h-4 shrink-0" />
+                  <span>{generatorError}</span>
+                </div>
+                {duplicateAccountMatch && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAccounts((prev) =>
+                        prev.map((a) =>
+                          a.id === duplicateAccountMatch.id
+                            ? { ...a, isArchived: false }
+                            : a
+                        )
+                      );
+                      setActiveAccountId(duplicateAccountMatch.id);
+                      setActiveTab('inbox');
+                      setCustomPrefix('');
+                      showToast('Đã mở lại mail: ' + duplicateAccountMatch.address);
+                    }}
+                    className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold text-xs hover:bg-rose-500 shrink-0"
+                  >
+                    Sử dụng lại ngay
+                  </button>
+                )}
               </div>
-              {duplicateAccountMatch && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAccounts((prev) =>
-                      prev.map((a) =>
-                        a.id === duplicateAccountMatch.id
-                          ? { ...a, isArchived: false }
-                          : a
-                      )
-                    );
-                    setActiveAccountId(duplicateAccountMatch.id);
-                    setCustomPrefix('');
-                    showToast(
-                      'Đã mở lại địa chỉ mail cũ: ' + duplicateAccountMatch.address
-                    );
-                  }}
-                  className="px-3 py-1.5 rounded-lg bg-rose-600 text-white font-semibold text-xs hover:bg-rose-500 shrink-0"
-                >
-                  Sử dụng lại ngay
-                </button>
-              )}
-            </div>
-          )}
+            )}
 
-          <div className="flex flex-wrap items-center justify-end gap-3 mt-4 pt-3 border-t border-slate-200/60 dark:border-slate-800">
-            <button
-              type="button"
-              disabled={isCreating}
-              onClick={() => generateUniqueAddress(selectedDomain, '')}
-              className={`flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl font-semibold text-xs sm:text-sm border transition-all ${
-                darkMode
-                  ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
-                  : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
-              }`}
-            >
-              <RefreshCw
-                className={`w-4 h-4 text-emerald-500 ${isCreating ? 'animate-spin' : ''}`}
-              />
-              <span>Tạo Mail Ngẫu Nhiên</span>
-            </button>
-
-            <button
-              type="button"
-              disabled={Boolean(generatorError) || isCreating}
-              onClick={() => generateUniqueAddress(selectedDomain, customPrefix)}
-              className={`flex items-center justify-center gap-2 px-5 py-2.5 rounded-xl font-semibold text-xs sm:text-sm text-white shadow-sm transition-all ${
-                generatorError || isCreating
-                  ? 'bg-slate-400 cursor-not-allowed opacity-60'
-                  : 'bg-emerald-600 hover:bg-emerald-500'
-              }`}
-            >
-              <Plus className="w-4 h-4" />
-              <span>
-                {isCreating
-                  ? 'Đang tạo trên máy chủ...'
-                  : customPrefix.trim()
-                  ? 'Tạo Mail Theo Tên Này'
-                  : 'Tạo Mail Ảo Mới Ngay'}
-              </span>
-            </button>
-          </div>
-        </section>
-
-        {/* 2. NƠI XEM MAIL HIỆN TẠI & THÔNG TIN KHÔI PHỤC */}
-        <section
-          className={`rounded-2xl border shadow-sm overflow-hidden ${
-            darkMode
-              ? 'bg-[#111827] border-slate-800'
-              : 'bg-white border-slate-200/90'
-          }`}
-        >
-          {isLoadingList ? (
-            <div className="p-10 text-center">
-              <RefreshCw className="w-7 h-7 text-emerald-500 animate-spin mx-auto mb-2" />
-              <p className="text-sm font-medium text-slate-400">
-                Đang tải danh sách hộp thư từ Cloudflare D1...
-              </p>
-            </div>
-          ) : !activeAccount ? (
-            <div className="p-10 text-center space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto">
-                <Mail className="w-6 h-6" />
-              </div>
-              <h3 className="font-bold text-base">Chưa có địa chỉ Mail ảo nào</h3>
-              <p className="text-xs text-slate-400 max-w-md mx-auto">
-                Hãy bấm nút <strong>"Tạo Mail Ảo Mới Ngay"</strong> ở mục 1 phía trên để khởi tạo địa chỉ mail thật đầu tiên trên tên miền{' '}
-                <span className="font-mono text-emerald-500">@gmailaotrail.ggff.net</span>.
-              </p>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-5 pt-4 border-t border-slate-200/60 dark:border-slate-800">
               <button
                 type="button"
+                disabled={isCreating}
                 onClick={() => generateUniqueAddress(selectedDomain, '')}
-                className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm"
+                className={`flex items-center justify-center gap-2 px-4 py-3 rounded-xl font-semibold text-xs sm:text-sm border transition-all ${
+                  darkMode
+                    ? 'bg-slate-800 border-slate-700 text-slate-200 hover:bg-slate-700'
+                    : 'bg-slate-100 border-slate-200 text-slate-800 hover:bg-slate-200'
+                }`}
               >
-                + Tạo Mail Đầu Tiên Ngay
+                <RefreshCw
+                  className={`w-4 h-4 text-emerald-500 ${isCreating ? 'animate-spin' : ''}`}
+                />
+                <span>Tạo Mail Ngẫu Nhiên</span>
+              </button>
+
+              <button
+                type="button"
+                disabled={Boolean(generatorError) || isCreating}
+                onClick={() => generateUniqueAddress(selectedDomain, customPrefix)}
+                className={`flex items-center justify-center gap-2 px-5 py-3 rounded-xl font-semibold text-xs sm:text-sm text-white shadow-sm transition-all ${
+                  generatorError || isCreating
+                    ? 'bg-slate-400 cursor-not-allowed opacity-60'
+                    : 'bg-emerald-600 hover:bg-emerald-500'
+                }`}
+              >
+                <Plus className="w-4 h-4" />
+                <span>
+                  {isCreating
+                    ? 'Đang khởi tạo...'
+                    : customPrefix.trim()
+                    ? 'Tạo Mail Theo Tên Này'
+                    : 'Tạo Mail Ảo Mới Ngay'}
+                </span>
               </button>
             </div>
-          ) : (
-            <>
-              <div className="p-5 border-b border-slate-200/70 dark:border-slate-800 space-y-4">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <div className="flex items-center gap-2.5">
-                    <span className="w-7 h-7 rounded-lg bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shadow-sm">
-                      2
-                    </span>
-                    <div>
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h2 className="font-bold text-sm sm:text-base">
-                          Mail Hiện Tại & Thông Tin Khôi Phục
-                        </h2>
-                        <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30">
-                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
-                          Tự quét thư mỗi 6s
-                        </span>
-                      </div>
-                      <p className="text-xs text-slate-400">
-                        Tạo lúc: {activeAccount.createdAt} • Lưu Mã Token hoặc Link để mở lại hộp thư bất cứ lúc nào
-                      </p>
-                    </div>
-                  </div>
+          </section>
+        )}
 
-                  <div className="flex flex-wrap items-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => fetchInboxForAddress(activeAccount.address, true)}
-                      className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold border transition-all ${
-                        darkMode
-                          ? 'bg-slate-800 border-slate-700 text-emerald-400 hover:bg-slate-700'
-                          : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
-                      }`}
-                    >
-                      <RefreshCw
-                        className={`w-3.5 h-3.5 ${isRefreshingInbox ? 'animate-spin' : ''}`}
-                      />
-                      <span>Làm mới thư</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => setShowSimulateModal(true)}
-                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all"
-                    >
-                      <Send className="w-3.5 h-3.5" />
-                      <span>Test nhận thư</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => handleArchiveAccount(activeAccount)}
-                      className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl text-xs font-medium border transition-all ${
-                        darkMode
-                          ? 'border-slate-700 text-slate-400 hover:text-rose-400 hover:border-rose-500/40'
-                          : 'border-slate-200 text-slate-600 hover:text-rose-600 hover:border-rose-200'
-                      }`}
-                      title="Ẩn tạm để test khôi phục bằng Token/Link"
-                    >
-                      <Archive className="w-3.5 h-3.5" />
-                      <span className="hidden sm:inline">Ẩn để test</span>
-                    </button>
-                  </div>
+        {/* ================= TAB 2: MAIL HIỆN TẠI + HỘP THƯ ĐẾN ================= */}
+        {activeTab === 'inbox' && (
+          <section
+            className={`rounded-2xl border shadow-sm overflow-hidden ${
+              darkMode
+                ? 'bg-[#111827]/95 border-slate-800'
+                : 'bg-white/95 border-slate-200/90'
+            }`}
+          >
+            {isLoadingList ? (
+              <div className="p-10 text-center">
+                <RefreshCw className="w-7 h-7 text-emerald-500 animate-spin mx-auto mb-2" />
+                <p className="text-sm font-medium text-slate-400">
+                  Đang tải hộp thư từ Cloudflare D1...
+                </p>
+              </div>
+            ) : !activeAccount ? (
+              <div className="p-10 text-center space-y-3">
+                <div className="w-12 h-12 rounded-2xl bg-emerald-500/10 text-emerald-500 flex items-center justify-center mx-auto">
+                  <Mail className="w-6 h-6" />
                 </div>
-
-                {/* Khung Địa chỉ Mail + Thông tin khôi phục */}
-                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-                  <div
-                    className={`lg:col-span-5 p-4 rounded-xl border flex items-center justify-between gap-3 ${
-                      darkMode
-                        ? 'bg-[#090D16] border-slate-800'
-                        : 'bg-slate-50 border-slate-200/80'
-                    }`}
-                  >
-                    <div className="min-w-0">
-                      <div className="text-[11px] uppercase tracking-wider font-semibold text-slate-400 mb-0.5">
-                        Địa chỉ Mail ảo đang xem
+                <h3 className="font-bold text-base">Chưa có địa chỉ Mail ảo nào</h3>
+                <p className="text-xs text-slate-400 max-w-md mx-auto">
+                  Bấm nút bên dưới để tạo địa chỉ mail thật đầu tiên trên{' '}
+                  <span className="font-mono text-emerald-500">@gmailaotrail.ggff.net</span>.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('create')}
+                  className="px-5 py-2.5 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold shadow-sm"
+                >
+                  + Sang mục Tạo Mail
+                </button>
+              </div>
+            ) : (
+              <>
+                {/* Thanh thông tin Mail hiện tại (siêu gọn cho điện thoại) */}
+                <div className="p-3.5 sm:p-4 border-b border-slate-200/70 dark:border-slate-800 space-y-3">
+                  {/* Dòng 1: Địa chỉ mail + Nút Chép + Làm mới + Token */}
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5">
+                    <div
+                      className={`flex-1 flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl border min-w-0 ${
+                        darkMode
+                          ? 'bg-[#090D16] border-slate-800'
+                          : 'bg-slate-50 border-slate-200/90'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5 text-[10px] font-semibold text-slate-400 uppercase">
+                          <span className="w-1.5 h-1.5 rounded-full bg-emerald-500 animate-pulse" />
+                          <span>Mail đang dùng • Tự quét 6s</span>
+                        </div>
+                        <div className="font-mono text-sm sm:text-base font-bold text-emerald-500 truncate select-all">
+                          {activeAccount.address}
+                        </div>
                       </div>
-                      <div className="font-mono text-base sm:text-lg font-bold tracking-tight truncate select-all text-emerald-500">
-                        {activeAccount.address}
-                      </div>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          copyToClipboard(
+                            activeAccount.address,
+                            'main-email',
+                            'Đã sao chép: ' + activeAccount.address
+                          )
+                        }
+                        className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg font-semibold text-xs bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm shrink-0"
+                      >
+                        {copiedKey === 'main-email' ? (
+                          <>
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Chép</span>
+                          </>
+                        ) : (
+                          <>
+                            <Copy className="w-3.5 h-3.5" />
+                            <span>Chép</span>
+                          </>
+                        )}
+                      </button>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() =>
-                        copyToClipboard(
-                          activeAccount.address,
-                          'main-email',
-                          'Đã sao chép: ' + activeAccount.address
-                        )
-                      }
-                      className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl font-semibold text-xs bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm transition-all shrink-0"
-                    >
-                      {copiedKey === 'main-email' ? (
-                        <>
-                          <Check className="w-4 h-4" />
-                          <span>Đã chép</span>
-                        </>
-                      ) : (
-                        <>
-                          <Copy className="w-4 h-4" />
-                          <span>Sao chép</span>
-                        </>
-                      )}
-                    </button>
+                    <div className="flex flex-wrap items-center gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        onClick={() => fetchInboxForAddress(activeAccount.address, true)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                          darkMode
+                            ? 'bg-slate-800 border-slate-700 text-emerald-400 hover:bg-slate-700'
+                            : 'bg-emerald-50 border-emerald-200 text-emerald-700 hover:bg-emerald-100'
+                        }`}
+                      >
+                        <RefreshCw
+                          className={`w-3.5 h-3.5 ${isRefreshingInbox ? 'animate-spin' : ''}`}
+                        />
+                        <span>Làm mới</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowRecoveryInfo(!showRecoveryInfo)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                          showRecoveryInfo
+                            ? 'bg-indigo-600 text-white border-indigo-500'
+                            : darkMode
+                            ? 'bg-indigo-500/15 border-indigo-500/30 text-indigo-300'
+                            : 'bg-indigo-50 border-indigo-200 text-indigo-700'
+                        }`}
+                      >
+                        <Lock className="w-3.5 h-3.5" />
+                        <span>Token & Link</span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 transition-transform ${
+                            showRecoveryInfo ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => setShowSimulateModal(true)}
+                        className={`inline-flex items-center gap-1 px-2.5 py-2 rounded-xl text-xs font-semibold border transition-all ${
+                          darkMode
+                            ? 'bg-slate-800 border-slate-700 text-slate-300 hover:bg-slate-700'
+                            : 'bg-slate-100 border-slate-200 text-slate-700 hover:bg-slate-200'
+                        }`}
+                        title="Gửi thử mail mẫu"
+                      >
+                        <Send className="w-3.5 h-3.5 text-emerald-500" />
+                        <span className="hidden sm:inline">Test</span>
+                      </button>
+
+                      <button
+                        type="button"
+                        onClick={() => handleArchiveAccount(activeAccount)}
+                        className={`p-2 rounded-xl border transition-all ${
+                          darkMode
+                            ? 'border-slate-700 text-slate-400 hover:text-rose-400'
+                            : 'border-slate-200 text-slate-500 hover:text-rose-600'
+                        }`}
+                        title="Ẩn tạm để test khôi phục"
+                      >
+                        <Archive className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
                   </div>
 
-                  {/* Khung Mã Token & Link Khôi Phục */}
-                  <div
-                    className={`lg:col-span-7 rounded-xl p-3.5 border flex flex-col justify-center ${
-                      darkMode
-                        ? 'bg-indigo-950/20 border-indigo-500/25'
-                        : 'bg-indigo-50/70 border-indigo-200/80'
-                    }`}
-                  >
-                    <div className="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+                  {/* Khung Token & Link khôi phục (Bấm mở khi cần để web luôn gọn) */}
+                  {showRecoveryInfo && (
+                    <div
+                      className={`rounded-xl p-3 border grid grid-cols-1 sm:grid-cols-12 gap-2 ${
+                        darkMode
+                          ? 'bg-indigo-950/25 border-indigo-500/30'
+                          : 'bg-indigo-50/70 border-indigo-200/80'
+                      }`}
+                    >
                       <div
-                        className={`sm:col-span-5 flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
+                        className={`sm:col-span-5 flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border ${
                           darkMode
-                            ? 'bg-slate-900/90 border-slate-800'
+                            ? 'bg-slate-900 border-slate-800'
                             : 'bg-white border-indigo-100'
                         }`}
                       >
                         <div className="min-w-0">
-                          <div className="text-[10px] uppercase text-slate-400 font-semibold flex items-center gap-1">
-                            <Lock className="w-3 h-3 text-indigo-500" />
-                            <span>Mã Token riêng</span>
+                          <div className="text-[10px] uppercase text-slate-400 font-semibold">
+                            Mã Token riêng
                           </div>
-                          <div className="font-mono text-xs sm:text-sm font-bold text-indigo-500 truncate select-all">
+                          <div className="font-mono text-xs font-bold text-indigo-500 truncate select-all">
                             {activeAccount.token}
                           </div>
                         </div>
@@ -1605,12 +2410,7 @@ export default function App() {
                               'Đã chép Mã Token: ' + activeAccount.token
                             )
                           }
-                          className={`p-1.5 rounded-lg border text-xs font-medium shrink-0 ${
-                            darkMode
-                              ? 'border-slate-700 hover:bg-slate-800 text-slate-300'
-                              : 'border-slate-200 hover:bg-slate-100 text-slate-700'
-                          }`}
-                          title="Sao chép mã Token"
+                          className="p-1.5 rounded-lg bg-indigo-500/10 text-indigo-500 hover:bg-indigo-500/20 shrink-0"
                         >
                           {copiedKey === 'active-token' ? (
                             <Check className="w-3.5 h-3.5 text-emerald-500" />
@@ -1621,9 +2421,9 @@ export default function App() {
                       </div>
 
                       <div
-                        className={`sm:col-span-7 flex items-center justify-between gap-2 px-3 py-2 rounded-lg border ${
+                        className={`sm:col-span-7 flex items-center justify-between gap-2 px-3 py-1.5 rounded-lg border ${
                           darkMode
-                            ? 'bg-slate-900/90 border-slate-800'
+                            ? 'bg-slate-900 border-slate-800'
                             : 'bg-white border-indigo-100'
                         }`}
                       >
@@ -1641,571 +2441,691 @@ export default function App() {
                             copyToClipboard(
                               activeRecoveryLink,
                               'active-link',
-                              'Đã sao chép Link khôi phục trực tiếp!'
+                              'Đã sao chép Link khôi phục!'
                             )
                           }
-                          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold shrink-0 ${
-                            darkMode
-                              ? 'border-indigo-500/40 bg-indigo-500/10 text-indigo-300 hover:bg-indigo-500/20'
-                              : 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
-                          }`}
+                          className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold shrink-0"
                         >
-                          {copiedKey === 'active-link' ? (
-                            <>
-                              <Check className="w-3.5 h-3.5 text-emerald-500" />
-                              <span>Đã chép</span>
-                            </>
-                          ) : (
-                            <>
-                              <Link2 className="w-3.5 h-3.5" />
-                              <span>Chép Link</span>
-                            </>
-                          )}
+                          <Link2 className="w-3.5 h-3.5" />
+                          <span>Chép Link</span>
                         </button>
                       </div>
                     </div>
-                  </div>
-                </div>
+                  )}
 
-                {/* Danh sách Web / App đã sử dụng */}
-                <div className="pt-2 border-t border-slate-200/60 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <div className="flex items-center gap-1.5 text-xs font-semibold mr-1">
-                      <Layers className="w-4 h-4 text-emerald-500" />
-                      <span>Web / App đã dùng ({activeAccount.services.length}):</span>
-                    </div>
-                    {activeAccount.services.length === 0 ? (
-                      <span
-                        className={`text-xs italic ${
-                          darkMode ? 'text-slate-500' : 'text-slate-400'
-                        }`}
-                      >
-                        Sẽ tự hiển thị Icon hoặc Tên chữ khi có thư đến.
-                      </span>
-                    ) : (
-                      activeAccount.services.map((srv) => (
-                        <ServiceBadge
-                          key={srv.id}
-                          service={srv}
-                          darkMode={darkMode}
-                          onRemove={handleRemoveServiceFromActive}
-                        />
-                      ))
-                    )}
-                  </div>
-
-                  <form
-                    onSubmit={handleAddServiceToActive}
-                    className="inline-flex items-center gap-1.5"
+                  {/* KHU VỰC "WEB / APP ĐÃ DÙNG" + TỔNG SỐ THƯ + BẤM LỌC TRỰC TIẾP */}
+                  <div
+                    className={`rounded-xl border transition-all ${
+                      darkMode
+                        ? 'bg-slate-900/70 border-slate-800'
+                        : 'bg-slate-50/90 border-slate-200/80'
+                    }`}
                   >
-                    <input
-                      type="text"
-                      value={quickAppInput}
-                      onChange={(e) => setQuickAppInput(e.target.value)}
-                      placeholder="+ Gắn thêm Web/App..."
-                      className={`px-2.5 py-1 rounded-lg text-xs border focus:outline-none focus:ring-2 focus:ring-emerald-500/40 w-44 sm:w-52 ${
-                        darkMode
-                          ? 'bg-slate-900 border-slate-700 text-slate-200 placeholder-slate-500'
-                          : 'bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400'
-                      }`}
-                    />
-                    <button
-                      type="submit"
-                      className="px-3 py-1 rounded-lg text-xs font-semibold bg-slate-800 text-white hover:bg-slate-700 dark:bg-slate-700 dark:hover:bg-slate-600 transition-all"
-                    >
-                      Thêm
-                    </button>
-                  </form>
-                </div>
-              </div>
+                    <div className="px-3 py-2 flex flex-wrap items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={() => setIsAppPanelOpen(!isAppPanelOpen)}
+                        className="flex items-center gap-2 text-left min-w-0"
+                      >
+                        <Layers className="w-4 h-4 text-emerald-500 shrink-0" />
+                        <span className="text-xs font-bold">Web / App đã dùng</span>
+                        <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                          Tổng {activeMailboxAppStats.totalMessages} thư
+                        </span>
+                        <ChevronDown
+                          className={`w-3.5 h-3.5 text-slate-400 transition-transform ${
+                            isAppPanelOpen ? 'rotate-180' : ''
+                          }`}
+                        />
+                      </button>
 
-              {/* Hộp Thư Đến & Đọc Mail */}
-              <div>
-                <div className="px-5 py-3.5 border-b border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3 bg-slate-50/50 dark:bg-slate-900/40">
-                  <div className="flex items-center gap-2">
-                    <Inbox className="w-4 h-4 text-emerald-500" />
-                    <h3 className="font-bold text-xs sm:text-sm">
-                      Hộp Thư Đến ({filteredMessages.length} thư)
-                    </h3>
-                  </div>
+                      {inboxServiceFilter && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setInboxServiceFilter(null);
+                            showToast(
+                              'Đã tắt bộ lọc — Hiển thị tổng ' +
+                                activeMailboxAppStats.totalMessages +
+                                ' thư'
+                            );
+                          }}
+                          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-bold bg-rose-500/15 text-rose-500 border border-rose-500/30 hover:bg-rose-500/25"
+                        >
+                          <X className="w-3 h-3" />
+                          <span>Tắt lọc ({inboxServiceFilter})</span>
+                        </button>
+                      )}
+                    </div>
 
-                  <div className="relative w-full sm:w-64">
-                    <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                    <input
-                      type="text"
-                      value={inboxSearch}
-                      onChange={(e) => setInboxSearch(e.target.value)}
-                      placeholder="Tìm thư theo tiêu đề, OTP, Web/App..."
-                      className={`w-full pl-8 pr-3 py-1.5 rounded-xl text-xs border focus:outline-none ${
-                        darkMode
-                          ? 'bg-[#090D16] border-slate-700 text-slate-100 placeholder-slate-500'
-                          : 'bg-white border-slate-200 text-slate-800 placeholder-slate-400'
-                      }`}
-                    />
-                  </div>
-                </div>
-
-                <div className="grid grid-cols-1 md:grid-cols-12 min-h-[380px]">
-                  {/* Cột danh sách thư */}
-                  <div className="md:col-span-5 border-b md:border-b-0 md:border-r border-slate-200/70 dark:border-slate-800 divide-y divide-slate-200/60 dark:divide-slate-800/80 max-h-[440px] overflow-y-auto">
-                    {filteredMessages.length === 0 ? (
-                      <div className="p-8 text-center">
-                        <Mail className="w-8 h-8 text-slate-400 mx-auto mb-2 opacity-60" />
-                        <p className="text-xs font-medium text-slate-400 mb-2">
-                          Hộp thư đến đang trống. Hãy dùng{' '}
-                          <span className="font-mono text-emerald-500">
-                            {activeAccount.address}
-                          </span>{' '}
-                          để nhận thư thật hoặc bấm Làm mới thư.
-                        </p>
-                      </div>
-                    ) : (
-                      filteredMessages.map((msg) => {
-                        const isSelected =
-                          selectedMessage && msg.id === selectedMessage.id;
-                        const serviceObj = resolveServiceApp(
-                          msg.serviceName || msg.senderName || msg.senderEmail
-                        );
-
-                        return (
-                          <div
-                            key={msg.id}
-                            onClick={() => handleSelectMessage(msg.id)}
-                            className={`p-3.5 cursor-pointer transition-all ${
-                              isSelected
-                                ? darkMode
-                                  ? 'bg-slate-800/90'
-                                  : 'bg-emerald-50/60'
-                                : darkMode
-                                ? 'hover:bg-slate-800/40'
-                                : 'hover:bg-slate-50'
-                            }`}
-                          >
-                            <div className="flex items-center justify-between gap-2 mb-1.5">
-                              <ServiceBadge
-                                service={serviceObj}
-                                darkMode={darkMode}
-                                size="sm"
-                              />
-                              <div className="flex items-center gap-1.5">
-                                {!msg.isRead && (
-                                  <span className="w-2 h-2 rounded-full bg-emerald-500" />
-                                )}
-                                <span className="text-[11px] text-slate-400">
-                                  {msg.timestamp}
-                                </span>
-                              </div>
-                            </div>
-
-                            <div
-                              className={`text-xs sm:text-sm mb-1 line-clamp-2 ${
-                                !msg.isRead ? 'font-bold' : 'font-medium'
-                              }`}
-                            >
-                              {msg.subject}
-                            </div>
-
-                            <div className="flex items-center justify-between gap-2 mt-2">
-                              <span className="text-[11px] font-mono text-slate-400 truncate">
-                                {msg.senderEmail}
-                              </span>
-                              {msg.otp && (
-                                <span className="px-2 py-0.5 rounded-md font-mono text-[11px] font-bold bg-emerald-500/15 text-emerald-500 border border-emerald-500/30 shrink-0">
-                                  OTP: {msg.otp}
-                                </span>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })
-                    )}
-                  </div>
-
-                  {/* Cột đọc nội dung thư chi tiết */}
-                  <div className="md:col-span-7 p-5 flex flex-col justify-between">
-                    {selectedMessage ? (
-                      <div>
-                        <div className="flex items-start justify-between gap-3 pb-4 border-b border-slate-200/70 dark:border-slate-800">
-                          <div className="min-w-0">
-                            <div className="flex flex-wrap items-center gap-2 mb-2">
-                              <ServiceBadge
-                                service={resolveServiceApp(
-                                  selectedMessage.serviceName ||
-                                    selectedMessage.senderName
-                                )}
-                                darkMode={darkMode}
-                              />
-                              <span className="text-xs text-slate-400">
-                                • {selectedMessage.timestamp}
-                              </span>
-                            </div>
-                            <h4 className="font-bold text-base sm:text-lg leading-snug break-words">
-                              {selectedMessage.subject}
-                            </h4>
-                            <div className="mt-1.5 text-xs text-slate-400 font-mono break-all">
-                              Từ:{' '}
-                              <strong className="text-slate-600 dark:text-slate-200">
-                                {selectedMessage.senderName}
-                              </strong>{' '}
-                              &lt;{selectedMessage.senderEmail}&gt;
-                            </div>
-                            <div className="text-xs text-slate-400 font-mono break-all">
-                              Đến:{' '}
-                              <span className="text-emerald-500">
-                                {activeAccount.address}
-                              </span>
-                            </div>
-                          </div>
-
+                    {isAppPanelOpen && (
+                      <div className="px-3 pb-3 pt-1 border-t border-slate-200/60 dark:border-slate-800/80 space-y-2.5">
+                        <div className="flex flex-wrap items-center gap-1.5">
+                          {/* Nút Tất cả thư */}
                           <button
                             type="button"
-                            onClick={() => handleDeleteMessage(selectedMessage.id)}
-                            className={`p-2 rounded-lg border transition-all shrink-0 ${
-                              darkMode
-                                ? 'border-slate-700 text-slate-400 hover:text-rose-400 hover:bg-slate-800'
-                                : 'border-slate-200 text-slate-500 hover:text-rose-600 hover:bg-rose-50'
+                            onClick={() => setInboxServiceFilter(null)}
+                            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all border ${
+                              inboxServiceFilter === null
+                                ? 'bg-emerald-600 text-white border-emerald-500 shadow-sm'
+                                : darkMode
+                                ? 'bg-slate-800 text-slate-300 border-slate-700 hover:bg-slate-700'
+                                : 'bg-white text-slate-700 border-slate-200 hover:bg-slate-100'
                             }`}
-                            title="Ẩn thư này"
                           >
-                            <Trash2 className="w-4 h-4" />
+                            <Filter className="w-3 h-3" />
+                            <span>Tất cả</span>
+                            <span
+                              className={`px-1.5 rounded-full text-[10px] leading-4 ${
+                                inboxServiceFilter === null
+                                  ? 'bg-white/25 text-white'
+                                  : darkMode
+                                  ? 'bg-white/10 text-slate-300'
+                                  : 'bg-slate-200 text-slate-700'
+                              }`}
+                            >
+                              {activeMailboxAppStats.totalMessages}
+                            </span>
                           </button>
+
+                          {/* Danh sách từng Web/App đã nhận diện + số lượng thư riêng */}
+                          {activeMailboxAppStats.apps.length === 0 ? (
+                            <span className="text-xs italic text-slate-400 px-1">
+                              Chưa có thư từ Web/App nào. Khi nhận thư từ CapCut, Opera, Spotify... sẽ tự hiện ở đây.
+                            </span>
+                          ) : (
+                            activeMailboxAppStats.apps.map(({ service, count }) => {
+                              const isActiveFilter =
+                                inboxServiceFilter &&
+                                inboxServiceFilter.toLowerCase() ===
+                                  service.name.toLowerCase();
+
+                              return (
+                                <ServiceBadge
+                                  key={service.id}
+                                  service={service}
+                                  darkMode={darkMode}
+                                  count={count}
+                                  active={Boolean(isActiveFilter)}
+                                  onClick={() => handleToggleServiceFilter(service.name)}
+                                />
+                              );
+                            })
+                          )}
                         </div>
 
-                        {selectedMessage.otp && (
-                          <div
-                            className={`my-4 p-3.5 rounded-xl border flex items-center justify-between gap-3 ${
-                              darkMode
-                                ? 'bg-emerald-950/25 border-emerald-500/30'
-                                : 'bg-emerald-50/90 border-emerald-200'
-                            }`}
+                        <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
+                          <span className="text-[11px] text-slate-400">
+                            {inboxServiceFilter
+                              ? 'Đang chỉ hiện thư từ ' +
+                                inboxServiceFilter +
+                                ' (' +
+                                filteredMessages.length +
+                                ' thư). Bấm lại vào ' +
+                                inboxServiceFilter +
+                                ' để xem tất cả.'
+                              : 'Bấm vào tên Web/App bất kỳ (VD: CapCut, Opera) để lọc riêng thư của ứng dụng đó.'}
+                          </span>
+
+                          <form
+                            onSubmit={handleAddServiceToActive}
+                            className="inline-flex items-center gap-1"
                           >
-                            <div>
-                              <div className="text-[11px] uppercase font-semibold text-emerald-600 dark:text-emerald-400">
-                                Mã xác thực (OTP) tự động trích xuất
-                              </div>
-                              <div className="font-mono text-xl font-extrabold tracking-widest text-emerald-600 dark:text-emerald-400">
-                                {selectedMessage.otp}
-                              </div>
-                            </div>
+                            <input
+                              type="text"
+                              value={quickAppInput}
+                              onChange={(e) => setQuickAppInput(e.target.value)}
+                              placeholder="+ Gắn Web/App..."
+                              className={`px-2 py-1 rounded-lg text-[11px] border focus:outline-none w-32 ${
+                                darkMode
+                                  ? 'bg-slate-950 border-slate-700 text-slate-200'
+                                  : 'bg-white border-slate-200 text-slate-800'
+                              }`}
+                            />
+                            <button
+                              type="submit"
+                              className="px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-slate-800 text-white hover:bg-slate-700 dark:bg-slate-700"
+                            >
+                              Thêm
+                            </button>
+                          </form>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+                </div>
+
+                {/* Hộp Thư Đến & Trình Đọc Email Đầy Đủ Hình Ảnh */}
+                <div>
+                  <div className="px-4 py-2.5 border-b border-slate-200/70 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 bg-slate-50/60 dark:bg-slate-900/40">
+                    <div className="flex items-center gap-2">
+                      <Inbox className="w-4 h-4 text-emerald-500" />
+                      <h3 className="font-bold text-xs sm:text-sm">
+                        {inboxServiceFilter ? (
+                          <span>
+                            Hộp thư {inboxServiceFilter} ({filteredMessages.length}/
+                            {activeMailboxAppStats.totalMessages} thư)
+                          </span>
+                        ) : (
+                          <span>
+                            Hộp Thư Đến ({filteredMessages.length} thư)
+                          </span>
+                        )}
+                      </h3>
+                    </div>
+
+                    <div className="relative w-full sm:w-60">
+                      <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                      <input
+                        type="text"
+                        value={inboxSearch}
+                        onChange={(e) => setInboxSearch(e.target.value)}
+                        placeholder="Tìm theo tiêu đề, OTP, App..."
+                        className={`w-full pl-8 pr-3 py-1.5 rounded-xl text-xs border focus:outline-none ${
+                          darkMode
+                            ? 'bg-[#090D16] border-slate-700 text-slate-100 placeholder-slate-500'
+                            : 'bg-white border-slate-200 text-slate-800 placeholder-slate-400'
+                        }`}
+                      />
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 md:grid-cols-12 min-h-[400px]">
+                    {/* Cột danh sách thư */}
+                    <div className="md:col-span-4 border-b md:border-b-0 md:border-r border-slate-200/70 dark:border-slate-800 divide-y divide-slate-200/60 dark:divide-slate-800/80 max-h-[300px] md:max-h-[560px] overflow-y-auto">
+                      {filteredMessages.length === 0 ? (
+                        <div className="p-8 text-center">
+                          <Mail className="w-8 h-8 text-slate-400 mx-auto mb-2 opacity-60" />
+                          <p className="text-xs font-medium text-slate-400">
+                            {inboxServiceFilter
+                              ? 'Không có thư nào từ ' + inboxServiceFilter + '.'
+                              : 'Hộp thư đang trống. Hãy dùng ' +
+                                activeAccount.address +
+                                ' để nhận thư thật.'}
+                          </p>
+                          {inboxServiceFilter && (
                             <button
                               type="button"
-                              onClick={() =>
-                                copyToClipboard(
-                                  selectedMessage.otp,
-                                  'otp-' + selectedMessage.id,
-                                  'Đã sao chép mã OTP: ' + selectedMessage.otp
-                                )
-                              }
-                              className="px-3.5 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm shrink-0"
+                              onClick={() => setInboxServiceFilter(null)}
+                              className="mt-2 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-semibold"
                             >
-                              {copiedKey === 'otp-' + selectedMessage.id ? (
+                              Hiện lại tất cả thư
+                            </button>
+                          )}
+                        </div>
+                      ) : (
+                        filteredMessages.map((msg) => {
+                          const isSelected =
+                            selectedMessage && msg.id === selectedMessage.id;
+                          const serviceObj = msg.detectedApp || detectAppFromMessage(msg);
+
+                          return (
+                            <div
+                              key={msg.id}
+                              onClick={() => handleSelectMessage(msg.id)}
+                              className={`p-3 cursor-pointer transition-all ${
+                                isSelected
+                                  ? darkMode
+                                    ? 'bg-emerald-500/15 border-l-2 border-emerald-400'
+                                    : 'bg-emerald-50/80 border-l-2 border-emerald-500'
+                                  : darkMode
+                                  ? 'hover:bg-slate-800/40'
+                                  : 'hover:bg-slate-50'
+                              }`}
+                            >
+                              <div className="flex items-center justify-between gap-2 mb-1">
+                                <ServiceBadge
+                                  service={serviceObj}
+                                  darkMode={darkMode}
+                                  size="sm"
+                                />
+                                <div className="flex items-center gap-1.5">
+                                  {!msg.isRead && (
+                                    <span className="w-2 h-2 rounded-full bg-emerald-500" />
+                                  )}
+                                  <span className="text-[10px] text-slate-400">
+                                    {msg.timestamp}
+                                  </span>
+                                </div>
+                              </div>
+
+                              <div
+                                className={`text-xs mb-1 line-clamp-2 ${
+                                  !msg.isRead ? 'font-bold' : 'font-medium'
+                                }`}
+                              >
+                                {msg.subject}
+                              </div>
+
+                              <div className="flex items-center justify-between gap-2 mt-1.5">
+                                <span className="text-[10px] font-mono text-slate-400 truncate">
+                                  {msg.senderEmail}
+                                </span>
+                                {msg.otp && (
+                                  <span className="px-1.5 py-0.5 rounded font-mono text-[10px] font-bold bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0">
+                                    {msg.otp}
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
+                      )}
+                    </div>
+
+                    {/* Cột đọc nội dung thư chi tiết (Hiển thị đầy đủ Hình ảnh & HTML) */}
+                    <div className="md:col-span-8 p-3.5 sm:p-5 flex flex-col justify-between">
+                      {selectedMessage && parsedEmailContent ? (
+                        <div>
+                          <div className="flex items-start justify-between gap-2 pb-3 border-b border-slate-200/70 dark:border-slate-800">
+                            <div className="min-w-0">
+                              <div className="flex flex-wrap items-center gap-1.5 mb-1.5">
+                                <ServiceBadge
+                                  service={
+                                    selectedMessage.detectedApp ||
+                                    detectAppFromMessage(selectedMessage)
+                                  }
+                                  darkMode={darkMode}
+                                  size="sm"
+                                />
+                                <span className="text-[11px] text-slate-400">
+                                  • {selectedMessage.timestamp}
+                                </span>
+                                {parsedEmailContent.imageCount > 0 && (
+                                  <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-semibold bg-sky-500/15 text-sky-600 dark:text-sky-400 border border-sky-500/30">
+                                    <ImageIcon className="w-3 h-3" />
+                                    <span>{parsedEmailContent.imageCount} ảnh</span>
+                                  </span>
+                                )}
+                              </div>
+                              <h4 className="font-bold text-sm sm:text-base leading-snug break-words">
+                                {selectedMessage.subject}
+                              </h4>
+                              <div className="mt-1 text-[11px] text-slate-400 font-mono break-all">
+                                Từ: {selectedMessage.senderEmail}
+                              </div>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteMessage(selectedMessage.id)}
+                              className={`p-2 rounded-lg border transition-all shrink-0 ${
+                                darkMode
+                                  ? 'border-slate-700 text-slate-400 hover:text-rose-400 hover:bg-slate-800'
+                                  : 'border-slate-200 text-slate-500 hover:text-rose-600 hover:bg-rose-50'
+                              }`}
+                              title="Ẩn thư này"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
+
+                          {selectedMessage.otp && (
+                            <div
+                              className={`my-3 p-3 rounded-xl border flex items-center justify-between gap-3 ${
+                                darkMode
+                                  ? 'bg-emerald-950/25 border-emerald-500/30'
+                                  : 'bg-emerald-50/90 border-emerald-200'
+                              }`}
+                            >
+                              <div>
+                                <div className="text-[10px] uppercase font-semibold text-emerald-600 dark:text-emerald-400">
+                                  Mã xác thực (OTP) tự động trích xuất
+                                </div>
+                                <div className="font-mono text-xl font-extrabold tracking-widest text-emerald-600 dark:text-emerald-400">
+                                  {selectedMessage.otp}
+                                </div>
+                              </div>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  copyToClipboard(
+                                    selectedMessage.otp,
+                                    'otp-' + selectedMessage.id,
+                                    'Đã sao chép mã OTP: ' + selectedMessage.otp
+                                  )
+                                }
+                                className="px-3 py-2 rounded-xl bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold flex items-center gap-1.5 shadow-sm shrink-0"
+                              >
+                                {copiedKey === 'otp-' + selectedMessage.id ? (
+                                  <>
+                                    <Check className="w-3.5 h-3.5" />
+                                    <span>Đã chép</span>
+                                  </>
+                                ) : (
+                                  <>
+                                    <Copy className="w-3.5 h-3.5" />
+                                    <span>Chép OTP</span>
+                                  </>
+                                )}
+                              </button>
+                            </div>
+                          )}
+
+                          {/* Thanh chuyển chế độ Đọc Ảnh/HTML & Mở rộng */}
+                          <div className="mt-3 mb-2 flex flex-wrap items-center justify-between gap-2">
+                            <div className="inline-flex rounded-xl p-1 border border-slate-200 dark:border-slate-700 bg-slate-100/80 dark:bg-slate-900">
+                              <button
+                                type="button"
+                                onClick={() => setEmailViewMode('html')}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+                                  emailViewMode === 'html'
+                                    ? 'bg-emerald-600 text-white shadow-sm'
+                                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                                }`}
+                              >
+                                <ImageIcon className="w-3 h-3" />
+                                <span>Đầy đủ (Ảnh & HTML)</span>
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => setEmailViewMode('text')}
+                                className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-all ${
+                                  emailViewMode === 'text'
+                                    ? 'bg-emerald-600 text-white shadow-sm'
+                                    : 'text-slate-500 hover:text-slate-800 dark:text-slate-400'
+                                }`}
+                              >
+                                <FileText className="w-3 h-3" />
+                                <span>Văn bản thuần</span>
+                              </button>
+                            </div>
+
+                            <button
+                              type="button"
+                              onClick={() => setIsReaderExpanded(!isReaderExpanded)}
+                              className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-semibold border transition-all ${
+                                darkMode
+                                  ? 'border-slate-700 bg-slate-800 text-slate-300'
+                                  : 'border-slate-200 bg-slate-50 text-slate-600'
+                              }`}
+                            >
+                              {isReaderExpanded ? (
                                 <>
-                                  <Check className="w-4 h-4" />
-                                  <span>Đã chép</span>
+                                  <Minimize2 className="w-3 h-3" />
+                                  <span>Thu nhỏ</span>
                                 </>
                               ) : (
                                 <>
-                                  <Copy className="w-4 h-4" />
-                                  <span>Chép OTP</span>
+                                  <Maximize2 className="w-3 h-3" />
+                                  <span>Mở rộng</span>
                                 </>
                               )}
                             </button>
                           </div>
-                        )}
 
-                        <div
-                          className={`mt-4 p-4 rounded-xl border font-sans text-sm leading-relaxed whitespace-pre-wrap break-words max-h-[320px] overflow-y-auto ${
-                            darkMode
-                              ? 'bg-[#090D16] border-slate-800 text-slate-200'
-                              : 'bg-slate-50/70 border-slate-200/70 text-slate-800'
-                          }`}
-                        >
-                          {selectedMessage.body}
+                          {/* Khung hiển thị nội dung Email thực tế (Ảnh + HTML gốc responsive) */}
+                          {emailViewMode === 'html' && parsedEmailContent.hasHtml ? (
+                            <div className="rounded-xl border border-slate-200 dark:border-slate-700 overflow-hidden bg-white shadow-inner">
+                              <iframe
+                                title={'Email-' + selectedMessage.id}
+                                srcDoc={emailIframeSrcDoc}
+                                sandbox="allow-popups allow-popups-to-escape-sandbox"
+                                className={`w-full border-0 bg-white transition-all ${
+                                  isReaderExpanded ? 'h-[720px]' : 'h-[440px]'
+                                }`}
+                              />
+                            </div>
+                          ) : (
+                            <div
+                              className={`p-3.5 rounded-xl border font-sans text-xs sm:text-sm leading-relaxed whitespace-pre-wrap break-words overflow-y-auto ${
+                                isReaderExpanded ? 'max-h-[720px]' : 'max-h-[440px]'
+                              } ${
+                                darkMode
+                                  ? 'bg-[#090D16] border-slate-800 text-slate-200'
+                                  : 'bg-slate-50/70 border-slate-200/70 text-slate-800'
+                              }`}
+                            >
+                              {parsedEmailContent.plainText}
+                            </div>
+                          )}
                         </div>
-                      </div>
-                    ) : (
-                      <div className="h-full flex flex-col items-center justify-center text-center py-12">
-                        <Mail className="w-10 h-10 text-slate-400 mb-2 opacity-50" />
-                        <p className="text-sm font-medium text-slate-400">
-                          Chọn một thư ở cột bên trái để đọc nội dung chi tiết
-                        </p>
-                      </div>
-                    )}
-
-                    <div className="mt-6 pt-3 border-t border-slate-200/60 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-400">
-                      <div className="flex items-center gap-1.5">
-                        <ShieldCheck className="w-4 h-4 text-emerald-500" />
-                        <span>Cloudflare Email Routing • Nhận diện Web/App tự động</span>
-                      </div>
-                      <span className="font-mono">Token: {activeAccount.token}</span>
+                      ) : (
+                        <div className="h-full flex flex-col items-center justify-center text-center py-10">
+                          <Mail className="w-9 h-9 text-slate-400 mb-2 opacity-50" />
+                          <p className="text-xs sm:text-sm font-medium text-slate-400">
+                            Chọn một thư để đọc nội dung chi tiết & hình ảnh
+                          </p>
+                        </div>
+                      )}
                     </div>
                   </div>
                 </div>
-              </div>
-            </>
-          )}
-        </section>
+              </>
+            )}
+          </section>
+        )}
 
-        {/* 3. DANH SÁCH MAIL ĐÃ TẠO (THU GỌN MẶC ĐỊNH - BẤM MŨI TÊN CHỈ XUỐNG ĐỂ XEM) */}
-        <section
-          className={`rounded-2xl border shadow-sm overflow-hidden transition-all ${
-            darkMode
-              ? 'bg-[#111827] border-slate-800'
-              : 'bg-white border-slate-200/90'
-          }`}
-        >
-          <button
-            type="button"
-            onClick={() => setIsVaultOpen(!isVaultOpen)}
-            className={`w-full p-5 flex items-center justify-between gap-4 text-left transition-colors ${
-              darkMode ? 'hover:bg-slate-800/50' : 'hover:bg-slate-50/80'
+        {/* ================= TAB 3: MAIL ĐÃ TẠO ================= */}
+        {activeTab === 'vault' && (
+          <section
+            className={`rounded-2xl border shadow-sm overflow-hidden ${
+              darkMode
+                ? 'bg-[#111827]/95 border-slate-800'
+                : 'bg-white/95 border-slate-200/90'
             }`}
           >
-            <div className="flex items-center gap-3 min-w-0">
-              <span className="w-7 h-7 rounded-lg bg-emerald-600 text-white font-bold text-xs flex items-center justify-center shadow-sm shrink-0">
-                3
-              </span>
-              <div className="p-2 rounded-lg bg-emerald-500/10 text-emerald-500 shrink-0">
-                <Clock className="w-4 h-4" />
-              </div>
-              <div className="min-w-0">
-                <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-bold text-sm sm:text-base">
-                    Danh Sách Mail Đã Tạo ({visibleAccounts.length} mail)
-                  </h2>
-                  <span
-                    className={`text-[11px] px-2.5 py-0.5 rounded-full font-semibold ${
-                      darkMode
-                        ? 'bg-slate-800 text-emerald-400 border border-slate-700'
-                        : 'bg-emerald-50 text-emerald-700 border border-emerald-200'
-                    }`}
-                  >
-                    {isVaultOpen ? 'Đang mở' : 'Đang thu gọn • Bấm để xem'}
-                  </span>
-                </div>
-                <p
-                  className={`text-xs truncate ${
-                    darkMode ? 'text-slate-400' : 'text-slate-500'
-                  }`}
-                >
-                  Lưu trữ toàn bộ mail đã tạo kèm Icon/Tên Web-App & Token để tái sử dụng bất cứ lúc nào
+            <div className="p-4 border-b border-slate-200/70 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div>
+                <h2 className="font-bold text-sm sm:text-base flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-emerald-500" />
+                  <span>Danh Sách Mail Đã Tạo ({visibleAccounts.length} mail)</span>
+                </h2>
+                <p className="text-xs text-slate-400">
+                  Bấm vào bất kỳ địa chỉ nào để mở lại hộp thư đến ngay lập tức
                 </p>
               </div>
-            </div>
 
-            <div className="flex items-center gap-2 shrink-0">
-              <span
-                className={`text-xs font-semibold hidden sm:inline ${
-                  darkMode ? 'text-slate-300' : 'text-slate-600'
-                }`}
-              >
-                {isVaultOpen ? 'Thu gọn' : 'Xem danh sách'}
-              </span>
-              <div
-                className={`w-9 h-9 rounded-xl flex items-center justify-center border transition-transform duration-200 ${
-                  isVaultOpen ? 'rotate-180' : 'rotate-0'
-                } ${
-                  darkMode
-                    ? 'bg-slate-800 border-slate-700 text-emerald-400'
-                    : 'bg-slate-100 border-slate-200 text-slate-700'
-                }`}
-              >
-                <ChevronDown className="w-5 h-5" />
+              <div className="relative w-full sm:w-72">
+                <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+                <input
+                  type="text"
+                  value={vaultSearch}
+                  onChange={(e) => setVaultSearch(e.target.value)}
+                  placeholder="Tìm theo địa chỉ mail, Token, App..."
+                  className={`w-full pl-8 pr-3 py-2 rounded-xl text-xs border focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
+                    darkMode
+                      ? 'bg-[#090D16] border-slate-700 text-slate-100 placeholder-slate-500'
+                      : 'bg-slate-50 border-slate-200 text-slate-800 placeholder-slate-400'
+                  }`}
+                />
               </div>
             </div>
-          </button>
 
-          {isVaultOpen && (
-            <div className="border-t border-slate-200/70 dark:border-slate-800">
-              <div className="p-4 border-b border-slate-200/60 dark:border-slate-800 bg-slate-50/40 dark:bg-slate-900/30 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-                <div className="relative flex-1 max-w-md">
-                  <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    value={vaultSearch}
-                    onChange={(e) => setVaultSearch(e.target.value)}
-                    placeholder="Tìm theo địa chỉ mail, mã Token hoặc tên Web/App..."
-                    className={`w-full pl-8 pr-3 py-2 rounded-xl text-xs border focus:outline-none focus:ring-2 focus:ring-emerald-500/40 ${
-                      darkMode
-                        ? 'bg-[#090D16] border-slate-700 text-slate-100 placeholder-slate-500'
-                        : 'bg-white border-slate-200 text-slate-800 placeholder-slate-400'
-                    }`}
+            {allUsedServices.length > 0 && (
+              <div className="px-4 py-2.5 border-b border-slate-200/60 dark:border-slate-800 flex items-center gap-1.5 overflow-x-auto bg-slate-50/50 dark:bg-slate-900/30">
+                <button
+                  type="button"
+                  onClick={() => setVaultFilterService('ALL')}
+                  className={`px-2.5 py-1 rounded-full text-xs font-semibold shrink-0 transition-all ${
+                    vaultFilterService === 'ALL'
+                      ? 'bg-emerald-600 text-white'
+                      : darkMode
+                      ? 'bg-slate-800 text-slate-400 hover:text-slate-200'
+                      : 'bg-white border border-slate-200 text-slate-600'
+                  }`}
+                >
+                  Tất cả ({visibleAccounts.length})
+                </button>
+                {allUsedServices.map((srv) => (
+                  <ServiceBadge
+                    key={srv.id}
+                    service={srv}
+                    darkMode={darkMode}
+                    size="sm"
+                    active={vaultFilterService.toLowerCase() === srv.name.toLowerCase()}
+                    onClick={() =>
+                      setVaultFilterService(
+                        vaultFilterService.toLowerCase() === srv.name.toLowerCase()
+                          ? 'ALL'
+                          : srv.name
+                      )
+                    }
                   />
-                </div>
+                ))}
+              </div>
+            )}
 
-                <div className="flex items-center gap-1.5 overflow-x-auto pb-1 sm:pb-0">
+            <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3 max-h-[65vh] overflow-y-auto">
+              {filteredVaultAccounts.length === 0 ? (
+                <div className="col-span-full p-10 text-center space-y-2">
+                  <p className="text-xs text-slate-400">
+                    Chưa có địa chỉ mail nào khớp bộ lọc.
+                  </p>
                   <button
                     type="button"
-                    onClick={() => setVaultFilterService('ALL')}
-                    className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-all ${
-                      vaultFilterService === 'ALL'
-                        ? 'bg-emerald-600 text-white'
-                        : darkMode
-                        ? 'bg-slate-800 text-slate-400 hover:text-slate-200'
-                        : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
-                    }`}
+                    onClick={() => setActiveTab('create')}
+                    className="px-4 py-2 rounded-xl bg-emerald-600 text-white text-xs font-semibold"
                   >
-                    Tất cả ({visibleAccounts.length})
+                    + Tạo Mail Mới
                   </button>
-                  {allUsedServices.map((srv) => (
-                    <button
-                      key={srv.id}
-                      type="button"
-                      onClick={() =>
-                        setVaultFilterService(
-                          vaultFilterService === srv.name ? 'ALL' : srv.name
-                        )
-                      }
-                      className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold shrink-0 transition-all ${
-                        vaultFilterService === srv.name
-                          ? 'bg-emerald-600 text-white'
+                </div>
+              ) : (
+                filteredVaultAccounts.map((acc) => {
+                  const isCurrent = activeAccount && acc.id === activeAccount.id;
+                  const unreadCount = acc.messages.filter((m) => !m.isRead).length;
+
+                  // Tổng hợp nhãn Web/App sạch cho thẻ mail này
+                  const cardAppsMap = new Map();
+                  acc.messages.forEach((m) => {
+                    const appObj = m.detectedApp || detectAppFromMessage(m);
+                    const k = appObj.name.toLowerCase();
+                    if (!cardAppsMap.has(k)) cardAppsMap.set(k, { service: appObj, count: 0 });
+                    cardAppsMap.get(k).count += 1;
+                  });
+                  acc.services.forEach((s) => {
+                    if (!isJunkServiceLabel(s.name)) {
+                      const k = s.name.toLowerCase();
+                      if (!cardAppsMap.has(k)) cardAppsMap.set(k, { service: s, count: null });
+                    }
+                  });
+                  const cardApps = Array.from(cardAppsMap.values());
+
+                  return (
+                    <div
+                      key={acc.id}
+                      onClick={() => {
+                        setActiveAccountId(acc.id);
+                        setActiveTab('inbox');
+                        showToast('Đã mở hộp thư: ' + acc.address);
+                      }}
+                      className={`p-3.5 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-2.5 ${
+                        isCurrent
+                          ? darkMode
+                            ? 'bg-emerald-500/10 border-emerald-500/60 ring-1 ring-emerald-500/40'
+                            : 'bg-emerald-50/70 border-emerald-500 ring-1 ring-emerald-500/30'
                           : darkMode
-                          ? 'bg-slate-800 text-slate-400 hover:text-slate-200'
-                          : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                          ? 'bg-[#090D16] border-slate-800 hover:border-slate-700'
+                          : 'bg-white border-slate-200 hover:border-slate-300'
                       }`}
                     >
-                      {srv.name}
-                    </button>
-                  ))}
-                </div>
-              </div>
-
-              <div className="p-4 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3.5 max-h-[500px] overflow-y-auto">
-                {filteredVaultAccounts.length === 0 ? (
-                  <div className="col-span-full p-8 text-center">
-                    <p className="text-xs text-slate-400 mb-2">
-                      Chưa có địa chỉ mail nào khớp bộ lọc.
-                    </p>
-                  </div>
-                ) : (
-                  filteredVaultAccounts.map((acc) => {
-                    const isCurrent = activeAccount && acc.id === activeAccount.id;
-                    const unreadCount = acc.messages.filter((m) => !m.isRead).length;
-
-                    return (
-                      <div
-                        key={acc.id}
-                        onClick={() => {
-                          setActiveAccountId(acc.id);
-                          showToast('Đang mở hộp thư: ' + acc.address);
-                        }}
-                        className={`p-4 rounded-xl border transition-all cursor-pointer flex flex-col justify-between gap-3 ${
-                          isCurrent
-                            ? darkMode
-                              ? 'bg-emerald-500/10 border-emerald-500/60 ring-1 ring-emerald-500/40'
-                              : 'bg-emerald-50/70 border-emerald-500 ring-1 ring-emerald-500/30'
-                            : darkMode
-                            ? 'bg-[#090D16] border-slate-800 hover:border-slate-700'
-                            : 'bg-white border-slate-200 hover:border-slate-300'
-                        }`}
-                      >
-                        <div>
-                          <div className="flex items-start justify-between gap-2 mb-1.5">
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-1.5">
-                                <span className="font-mono text-xs sm:text-sm font-bold truncate text-emerald-500">
-                                  {acc.address}
+                      <div>
+                        <div className="flex items-start justify-between gap-2 mb-1">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5">
+                              <span className="font-mono text-xs sm:text-sm font-bold truncate text-emerald-500">
+                                {acc.address}
+                              </span>
+                              {unreadCount > 0 && (
+                                <span className="px-1.5 rounded-full text-[10px] font-bold bg-emerald-500 text-white shrink-0">
+                                  {unreadCount} mới
                                 </span>
-                                {unreadCount > 0 && (
-                                  <span className="px-1.5 rounded-full text-[10px] font-bold bg-emerald-500 text-white shrink-0">
-                                    {unreadCount} mới
-                                  </span>
-                                )}
-                              </div>
-                              <div className="flex items-center gap-2 mt-1 text-[11px] text-slate-400 font-mono">
-                                <span>Token: {acc.token}</span>
-                              </div>
+                              )}
                             </div>
-
-                            <div className="flex items-center gap-1 shrink-0">
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  copyToClipboard(
-                                    acc.address,
-                                    'vault-mail-' + acc.id,
-                                    'Đã sao chép mail: ' + acc.address
-                                  );
-                                }}
-                                className={`p-1.5 rounded-lg border text-xs ${
-                                  darkMode
-                                    ? 'border-slate-700 hover:bg-slate-800 text-slate-300'
-                                    : 'border-slate-200 hover:bg-slate-100 text-slate-600'
-                                }`}
-                                title="Sao chép địa chỉ mail"
-                              >
-                                {copiedKey === 'vault-mail-' + acc.id ? (
-                                  <Check className="w-3.5 h-3.5 text-emerald-500" />
-                                ) : (
-                                  <Copy className="w-3.5 h-3.5" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={(e) => {
-                                  e.stopPropagation();
-                                  copyToClipboard(
-                                    buildRecoveryLink(acc.address, acc.token),
-                                    'vault-link-' + acc.id,
-                                    'Đã chép Link khôi phục của ' + acc.address
-                                  );
-                                }}
-                                className={`p-1.5 rounded-lg border text-xs ${
-                                  darkMode
-                                    ? 'border-slate-700 hover:bg-slate-800 text-indigo-400'
-                                    : 'border-slate-200 hover:bg-slate-100 text-indigo-600'
-                                }`}
-                                title="Sao chép Link khôi phục"
-                              >
-                                {copiedKey === 'vault-link-' + acc.id ? (
-                                  <Check className="w-3.5 h-3.5 text-emerald-500" />
-                                ) : (
-                                  <Link2 className="w-3.5 h-3.5" />
-                                )}
-                              </button>
+                            <div className="text-[11px] text-slate-400 font-mono mt-0.5">
+                              Token: {acc.token}
                             </div>
                           </div>
 
-                          <div className="flex flex-wrap items-center gap-1.5 mt-2.5">
-                            {acc.services.length === 0 ? (
-                              <span className="text-[11px] text-slate-400 italic">
-                                Chưa có Web/App
-                              </span>
-                            ) : (
-                              acc.services.map((srv) => (
-                                <ServiceBadge
-                                  key={srv.id}
-                                  service={srv}
-                                  darkMode={darkMode}
-                                  size="sm"
-                                />
-                              ))
-                            )}
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                copyToClipboard(
+                                  acc.address,
+                                  'vault-mail-' + acc.id,
+                                  'Đã sao chép mail: ' + acc.address
+                                );
+                              }}
+                              className={`p-1.5 rounded-lg border text-xs ${
+                                darkMode
+                                  ? 'border-slate-700 hover:bg-slate-800 text-slate-300'
+                                  : 'border-slate-200 hover:bg-slate-100 text-slate-600'
+                              }`}
+                              title="Sao chép địa chỉ mail"
+                            >
+                              {copiedKey === 'vault-mail-' + acc.id ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-500" />
+                              ) : (
+                                <Copy className="w-3.5 h-3.5" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                copyToClipboard(
+                                  buildRecoveryLink(acc.address, acc.token),
+                                  'vault-link-' + acc.id,
+                                  'Đã chép Link khôi phục của ' + acc.address
+                                );
+                              }}
+                              className={`p-1.5 rounded-lg border text-xs ${
+                                darkMode
+                                  ? 'border-slate-700 hover:bg-slate-800 text-indigo-400'
+                                  : 'border-slate-200 hover:bg-slate-100 text-indigo-600'
+                              }`}
+                              title="Sao chép Link khôi phục"
+                            >
+                              {copiedKey === 'vault-link-' + acc.id ? (
+                                <Check className="w-3.5 h-3.5 text-emerald-500" />
+                              ) : (
+                                <Link2 className="w-3.5 h-3.5" />
+                              )}
+                            </button>
                           </div>
                         </div>
 
-                        <div className="pt-2 border-t border-slate-200/50 dark:border-slate-800/80 flex items-center justify-between text-[11px]">
-                          <span className="text-slate-400">{acc.createdAt}</span>
-                          <span className="font-semibold text-emerald-500">
-                            {isCurrent ? 'Đang xem hộp thư này' : 'Bấm để dùng lại →'}
-                          </span>
+                        <div className="flex flex-wrap items-center gap-1 mt-2">
+                          {cardApps.length === 0 ? (
+                            <span className="text-[11px] text-slate-400 italic">
+                              Chưa có Web/App
+                            </span>
+                          ) : (
+                            cardApps.map(({ service, count }) => (
+                              <ServiceBadge
+                                key={service.id}
+                                service={service}
+                                darkMode={darkMode}
+                                size="sm"
+                                count={count}
+                              />
+                            ))
+                          )}
                         </div>
                       </div>
-                    );
-                  })
-                )}
-              </div>
+
+                      <div className="pt-2 border-t border-slate-200/50 dark:border-slate-800/80 flex items-center justify-between text-[11px]">
+                        <span className="text-slate-400">{acc.createdAt}</span>
+                        <span className="font-semibold text-emerald-500">
+                          {isCurrent ? 'Đang chọn' : 'Mở hộp thư →'}
+                        </span>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
             </div>
-          )}
-        </section>
+          </section>
+        )}
       </main>
 
       {/* Modal Khôi Phục Bằng Mã Token Hoặc Link */}
       {showRecoverModal && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div
-            className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl ${
+            className={`w-full max-w-lg rounded-2xl border p-5 shadow-2xl ${
               darkMode
                 ? 'bg-[#111827] border-slate-700 text-slate-100'
                 : 'bg-white border-slate-200 text-slate-900'
@@ -2217,7 +3137,7 @@ export default function App() {
                   <Key className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base">
+                  <h3 className="font-bold text-sm sm:text-base">
                     Khôi Phục Mail Qua Link Hoặc Mã Token
                   </h3>
                   <p className="text-xs text-slate-400">
@@ -2254,7 +3174,7 @@ export default function App() {
 
               {recoverStatus && (
                 <div
-                  className={`p-3.5 rounded-xl border text-xs ${
+                  className={`p-3 rounded-xl border text-xs ${
                     recoverStatus.type === 'success'
                       ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-500'
                       : 'bg-rose-500/10 border-rose-500/30 text-rose-500'
@@ -2266,7 +3186,7 @@ export default function App() {
 
               {accounts.length > 0 && (
                 <div
-                  className={`p-3.5 rounded-xl border ${
+                  className={`p-3 rounded-xl border ${
                     darkMode
                       ? 'bg-[#090D16] border-slate-800'
                       : 'bg-slate-50 border-slate-200/80'
@@ -2322,7 +3242,7 @@ export default function App() {
                   disabled={isRecovering}
                   className="px-5 py-2 rounded-xl text-xs font-semibold bg-indigo-600 hover:bg-indigo-500 text-white shadow-sm disabled:opacity-60"
                 >
-                  {isRecovering ? 'Đang khôi phục...' : 'Khôi Phục Hộp Thư Ngay'}
+                  {isRecovering ? 'Đang khôi phục...' : 'Khôi Phục Ngay'}
                 </button>
               </div>
             </form>
@@ -2334,7 +3254,7 @@ export default function App() {
       {showSimulateModal && activeAccount && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 bg-black/60 backdrop-blur-sm">
           <div
-            className={`w-full max-w-lg rounded-2xl border p-6 shadow-2xl ${
+            className={`w-full max-w-lg rounded-2xl border p-5 shadow-2xl ${
               darkMode
                 ? 'bg-[#111827] border-slate-700 text-slate-100'
                 : 'bg-white border-slate-200 text-slate-900'
@@ -2346,11 +3266,11 @@ export default function App() {
                   <Send className="w-5 h-5" />
                 </div>
                 <div>
-                  <h3 className="font-bold text-base">
-                    Thử Nghiệm Hiển Thị Email & Icon Web/App
+                  <h3 className="font-bold text-sm sm:text-base">
+                    Test Nhận Thư & Lọc Theo Web/App
                   </h3>
                   <p className="text-xs text-slate-400">
-                    Test nhanh giao diện trước khi gửi email thật từ Gmail
+                    Gửi thử thư từ CapCut, Opera, Spotify để kiểm tra lọc
                   </p>
                 </div>
               </div>
@@ -2378,19 +3298,19 @@ export default function App() {
                   }`}
                 >
                   <optgroup label="Ứng dụng có Icon thương hiệu">
+                    <option value="CapCut">CapCut</option>
+                    <option value="Opera">Opera</option>
+                    <option value="Spotify">Spotify</option>
                     <option value="ChatGPT">ChatGPT / OpenAI</option>
                     <option value="Facebook">Facebook</option>
                     <option value="Google">Google</option>
+                    <option value="TikTok">TikTok</option>
                     <option value="GitHub">GitHub</option>
                     <option value="Shopee">Shopee</option>
                     <option value="Netflix">Netflix</option>
                     <option value="Discord">Discord</option>
-                    <option value="Canva">Canva</option>
-                    <option value="Spotify">Spotify</option>
-                    <option value="TikTok">TikTok</option>
-                    <option value="Telegram">Telegram</option>
                   </optgroup>
-                  <optgroup label="Web / App chưa có Icon (Hiển thị chữ)">
+                  <optgroup label="Web / App khác (Hiển thị chữ)">
                     <option value="CUSTOM">+ Tự nhập tên Web / App bất kỳ...</option>
                   </optgroup>
                 </select>
@@ -2461,7 +3381,7 @@ export default function App() {
                   type="submit"
                   className="px-5 py-2 rounded-xl text-xs font-semibold bg-emerald-600 hover:bg-emerald-500 text-white shadow-sm"
                 >
-                  Gửi Thử Vào {activeAccount.address}
+                  Gửi Thử Ngay
                 </button>
               </div>
             </form>
