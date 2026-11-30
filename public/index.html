@@ -15,7 +15,6 @@
     <title>VMail.Studio — Hệ Thống Mail Ảo Chuyên Nghiệp</title>
 
     <style>
-      /* Hạn chế bôi đen/sao chép cấu trúc giao diện trên cả PC & Mobile, vẫn cho nhập liệu bình thường */
       html,
       body {
         margin: 0;
@@ -34,7 +33,6 @@
         user-select: text !important;
       }
 
-      /* Khung khiên bảo vệ khi phát hiện công cụ soi code (PC & Mobile) */
       #vmail-security-shield {
         display: none;
         position: fixed;
@@ -55,7 +53,7 @@
         width: 100%;
         padding: 32px 24px;
         border-radius: 24px;
-        background: rgba(17, 24, 39, 0.9);
+        background: rgba(17, 24, 39, 0.92);
         border: 1px solid rgba(16, 185, 129, 0.35);
         box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
         backdrop-filter: blur(18px);
@@ -118,7 +116,7 @@
       }
     </style>
 
-    <!-- LỚP BẢO VỆ CHỐNG SOI CODE TOÀN DIỆN (MÁY TÍNH & ĐIỆN THOẠI) -->
+    <!-- LỚP BẢO VỆ CHỐNG SOI CODE TOÀN DIỆN (PC + KIWI/MISES MOBILE) -->
     <script>
       (function initVMailSecurity() {
         "use strict";
@@ -129,7 +127,20 @@
           (window.location.hostname === "localhost" ||
             window.location.hostname === "127.0.0.1");
 
-        function isMobileOrTouchDevice() {
+        var isBlocked = false;
+        var nativeFetch = window.fetch ? window.fetch.bind(window) : null;
+
+        // Ngắt toàn bộ request API khi phát hiện đang mở công cụ soi
+        if (nativeFetch && !isLocalDev) {
+          window.fetch = function () {
+            if (isBlocked) {
+              return Promise.reject(new Error("Security shield active"));
+            }
+            return nativeFetch.apply(window, arguments);
+          };
+        }
+
+        function isTouchDevice() {
           try {
             var ua = navigator.userAgent || "";
             var mobileRegex =
@@ -137,13 +148,14 @@
             var coarsePointer =
               window.matchMedia &&
               window.matchMedia("(pointer: coarse)").matches;
-            return mobileRegex.test(ua) || coarsePointer;
+            return mobileRegex.test(ua) || coarsePointer || navigator.maxTouchPoints > 0;
           } catch (e) {
             return false;
           }
         }
 
         function activateShield(reason) {
+          isBlocked = true;
           if (!document.body) return;
           document.body.classList.add("vmail-devtools-blocked");
           var descEl = document.getElementById("vmail-shield-reason");
@@ -153,11 +165,12 @@
         }
 
         function deactivateShield() {
+          isBlocked = false;
           if (!document.body) return;
           document.body.classList.remove("vmail-devtools-blocked");
         }
 
-        // 1. Chặn nhúng vào iframe (ngăn các app "Inspect Element" trên Android/iOS soi DOM)
+        // 1. Chặn nhúng iframe (chặn các app soi web trên mobile)
         try {
           if (!isLocalDev && window.top !== window.self) {
             window.addEventListener("DOMContentLoaded", function () {
@@ -174,7 +187,7 @@
           });
         }
 
-        // 2. Chặn chuột phải (PC) & nhấn giữ menu trình duyệt (Mobile) — vẫn mở cho ô nhập liệu
+        // 2. Chặn chuột phải & kéo thả (vẫn mở cho ô nhập liệu để dán Token/Domain)
         document.addEventListener(
           "contextmenu",
           function (e) {
@@ -191,7 +204,6 @@
           true
         );
 
-        // Chặn kéo thả phần tử/ảnh để lấy nguồn
         document.addEventListener(
           "dragstart",
           function (e) {
@@ -201,7 +213,7 @@
           true
         );
 
-        // 3. Chặn phím tắt soi code trên Windows & macOS (F12, Ctrl+Shift+I/J/C/K, Ctrl+U, Ctrl+S, Ctrl+P)
+        // 3. Chặn phím tắt soi code trên Windows & macOS
         document.addEventListener(
           "keydown",
           function (e) {
@@ -247,7 +259,7 @@
           } catch (e) {}
         }
 
-        // 5. Phát hiện các công cụ soi code chèn trên điện thoại (Eruda, vConsole, Chii, Firebug Lite)
+        // 5. Phát hiện công cụ soi chèn trên Mobile (Eruda, vConsole, Chii)
         function detectMobileInspectTools() {
           try {
             if (
@@ -267,7 +279,9 @@
           return false;
         }
 
-        // 6. Phát hiện DevTools trên máy tính (cả Docked và Undocked) mà KHÔNG chặn nhầm bàn phím điện thoại
+        // 6. Kiểm tra tổng hợp:
+        // - Bẫy debugger chạy trên CẢ PC LẪN ĐIỆN THOẠI (chặn Kiwi/Mises DevTools & USB Debugging, KHÔNG bị nhầm với bàn phím ảo)
+        // - Kiểm tra kích thước cửa sổ chỉ chạy trên PC
         function runSecurityChecks() {
           if (detectMobileInspectTools()) {
             activateShield(
@@ -276,26 +290,37 @@
             return;
           }
 
-          if (isMobileOrTouchDevice()) {
-            return;
-          }
-
           try {
-            var threshold = 180;
-            var widthDiff = window.outerWidth - window.innerWidth;
-            var heightDiff = window.outerHeight - window.innerHeight;
-            var isDockedOpen = widthDiff > threshold || heightDiff > threshold;
-
+            // Bẫy debugger: trình duyệt bình thường bỏ qua (< 2ms), có DevTools mở sẽ khựng lại ngay
             var startTime = performance.now();
-            Function("debugger")();
+            (function () {
+              return false;
+            })
+              ["constructor"]("debugger")
+              ["call"]();
             var elapsed = performance.now() - startTime;
-            var isDebuggerActive = elapsed > 120;
 
-            if (isDockedOpen || isDebuggerActive) {
+            if (elapsed > 150) {
               activateShield(
-                "Hệ thống bảo vệ VMail.Studio đã tạm ẩn giao diện. Vui lòng đóng DevTools (F12) để tiếp tục."
+                "Phát hiện DevTools đang mở. Hệ thống đã tạm ẩn giao diện và ngắt kết nối dữ liệu."
               );
-            } else {
+              return;
+            }
+
+            // Kiểm tra khung DevTools gắn liền (chỉ chạy trên máy tính để không đụng bàn phím điện thoại)
+            if (!isTouchDevice()) {
+              var threshold = 180;
+              var widthDiff = window.outerWidth - window.innerWidth;
+              var heightDiff = window.outerHeight - window.innerHeight;
+              if (widthDiff > threshold || heightDiff > threshold) {
+                activateShield(
+                  "Hệ thống bảo vệ VMail.Studio đã tạm ẩn giao diện. Vui lòng đóng DevTools (F12) để tiếp tục."
+                );
+                return;
+              }
+            }
+
+            if (isBlocked) {
               deactivateShield();
             }
           } catch (e) {}
@@ -304,9 +329,11 @@
         if (!isLocalDev) {
           window.addEventListener("load", function () {
             runSecurityChecks();
-            setInterval(runSecurityChecks, 1200);
+            setInterval(runSecurityChecks, 800);
           });
-          window.addEventListener("resize", runSecurityChecks);
+          window.addEventListener("resize", function () {
+            if (!isTouchDevice()) runSecurityChecks();
+          });
         }
       })();
     </script>
