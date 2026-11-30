@@ -41,7 +41,7 @@ import {
 } from 'lucide-react';
 
 // Kết nối trực tiếp tới Cloudflare Worker API thật của bạn
-const API_BASE = 'https://mailao-api.tuanpham10051978.workers.dev';
+const API_BASE = '';
 
 // Khóa lưu trữ cục bộ
 const STORAGE_READ_KEY = 'vmail_read_msg_ids_v1';
